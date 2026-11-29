@@ -239,6 +239,7 @@ declare namespace Router {
     proppatch: ShortHandRoute<V>;
     purge: ShortHandRoute<V>;
     put: ShortHandRoute<V>;
+    query: ShortHandRoute<V>;
     rebind: ShortHandRoute<V>;
     report: ShortHandRoute<V>;
     search: ShortHandRoute<V>;
