@@ -36,6 +36,7 @@ declare namespace Router {
     | 'PROPPATCH'
     | 'PURGE'
     | 'PUT'
+    | 'QUERY'
     | 'REBIND'
     | 'REPORT'
     | 'SEARCH'
