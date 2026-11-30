@@ -36,6 +36,7 @@ test('should support `.all` shorthand', t => {
   findMyWay.lookup({ method: 'PATCH', url: '/test', headers: {} }, null)
   findMyWay.lookup({ method: 'POST', url: '/test', headers: {} }, null)
   findMyWay.lookup({ method: 'PUT', url: '/test', headers: {} }, null)
+  findMyWay.lookup({ method: 'QUERY', url: '/test', headers: {} }, null)
   findMyWay.lookup({ method: 'OPTIONS', url: '/test', headers: {} }, null)
   findMyWay.lookup({ method: 'TRACE', url: '/test', headers: {} }, null)
   findMyWay.lookup({ method: 'CONNECT', url: '/test', headers: {} }, null)
