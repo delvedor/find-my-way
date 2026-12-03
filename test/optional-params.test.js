@@ -287,6 +287,30 @@ test('Test route with three optional parameters', (t) => {
   findMyWay.lookup({ method: 'GET', url: '/example/foo/bar/baz', headers: {} }, null)
 })
 
+test('preserve the trailing slash for every optional parameter expansion', (t) => {
+  const router = FindMyWay()
+  const handler = () => {}
+  const pattern = '/example/:foo?/:bar?/'
+  const paths = [
+    ['/example/', {}],
+    ['/example/a/', { foo: 'a' }],
+    ['/example/a/b/', { foo: 'a', bar: 'b' }]
+  ]
+
+  router.on('GET', pattern, handler)
+  for (const [path, params] of paths) {
+    const route = router.find('GET', path)
+    t.assert.equal(route?.handler, handler, path)
+    t.assert.deepEqual({ ...route?.params }, params, path)
+    t.assert.equal(router.find('GET', path.slice(0, -1)), null)
+  }
+
+  router.off('GET', pattern)
+  for (const [path] of paths) {
+    t.assert.equal(router.find('GET', path), null)
+  }
+})
+
 test('Test for duplicate route with multiple optional params', (t) => {
   t.plan(1)
   const findMyWay = FindMyWay({

@@ -142,8 +142,8 @@ Router.prototype.on = function on (method, path, opts, handler, store) {
     const pathFull = path.replace(OPTIONAL_PARAM_REGEXP, '$1$2')
     // Dropping the first optional parameter drops every parameter after it
     // as well, since those can only be filled when this one is present.
-    const isLastParam = optionalParamMatch.index + optionalParamMatch[0].length === path.length
-    const pathOptional = (path.slice(0, optionalParamMatch.index) + (isLastParam ? optionalParamMatch[2] : '')) || '/'
+    const trailingSlash = path.endsWith('/') ? '/' : ''
+    const pathOptional = (path.slice(0, optionalParamMatch.index) + trailingSlash) || '/'
 
     this.on(method, pathFull, opts, handler, store)
     this.on(method, pathOptional, opts, handler, store)
@@ -553,8 +553,8 @@ Router.prototype.off = function off (method, path, constraints) {
     const pathFull = path.replace(OPTIONAL_PARAM_REGEXP, '$1$2')
     // Dropping the first optional parameter drops every parameter after it
     // as well, since those can only be filled when this one is present.
-    const isLastParam = optionalParamMatch.index + optionalParamMatch[0].length === path.length
-    const pathOptional = (path.slice(0, optionalParamMatch.index) + (isLastParam ? optionalParamMatch[2] : '')) || '/'
+    const trailingSlash = path.endsWith('/') ? '/' : ''
+    const pathOptional = (path.slice(0, optionalParamMatch.index) + trailingSlash) || '/'
 
     this.off(method, pathFull, constraints)
     this.off(method, pathOptional, constraints)
