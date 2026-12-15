@@ -329,6 +329,12 @@ router.on('GET', '/example/posts/:id?', (req, res, params) => {}))
 ```
 In this case you can request `/example/posts` as well as `/example/posts/1`. The optional param will be undefined if not specified.
 
+Multiple trailing parameters can be made optional in the same way. Once a parameter is optional, every parameter after it must be optional too.
+```js
+router.on('GET', '/example/:foo?/:bar?', (req, res, params) => {}))
+```
+In this case you can request `/example`, `/example/1` and `/example/1/2`. The optional params will be undefined if not specified.
+
 Having a route with multiple parameters may affect negatively the performance, so prefer single parameter approach whenever possible, especially on routes which are on the hot path of your application.
 
 **Note** that you must encode the parameters containing [reserved characters](https://www.rfc-editor.org/rfc/rfc3986#section-2.2).

@@ -137,10 +137,13 @@ Router.prototype.on = function on (method, path, opts, handler, store) {
   // path ends with optional parameter
   const optionalParamMatch = path.match(OPTIONAL_PARAM_REGEXP)
   if (optionalParamMatch) {
-    assert(path.length === optionalParamMatch.index + optionalParamMatch[0].length, 'Optional Parameter needs to be the last parameter of the path')
+    assertOptionalParamsAreTrailing(path, optionalParamMatch.index)
 
     const pathFull = path.replace(OPTIONAL_PARAM_REGEXP, '$1$2')
-    const pathOptional = path.replace(OPTIONAL_PARAM_REGEXP, '$2') || '/'
+    // Dropping the first optional parameter drops every parameter after it
+    // as well, since those can only be filled when this one is present.
+    const trailingSlash = path.endsWith('/') ? '/' : ''
+    const pathOptional = (path.slice(0, optionalParamMatch.index) + trailingSlash) || '/'
 
     this.on(method, pathFull, opts, handler, store)
     this.on(method, pathOptional, opts, handler, store)
@@ -545,10 +548,13 @@ Router.prototype.off = function off (method, path, constraints) {
   // path ends with optional parameter
   const optionalParamMatch = path.match(OPTIONAL_PARAM_REGEXP)
   if (optionalParamMatch) {
-    assert(path.length === optionalParamMatch.index + optionalParamMatch[0].length, 'Optional Parameter needs to be the last parameter of the path')
+    assertOptionalParamsAreTrailing(path, optionalParamMatch.index)
 
     const pathFull = path.replace(OPTIONAL_PARAM_REGEXP, '$1$2')
-    const pathOptional = path.replace(OPTIONAL_PARAM_REGEXP, '$2') || '/'
+    // Dropping the first optional parameter drops every parameter after it
+    // as well, since those can only be filled when this one is present.
+    const trailingSlash = path.endsWith('/') ? '/' : ''
+    const pathOptional = (path.slice(0, optionalParamMatch.index) + trailingSlash) || '/'
 
     this.off(method, pathFull, constraints)
     this.off(method, pathOptional, constraints)
@@ -1018,6 +1024,26 @@ module.exports = Router
 
 function escapeRegExp (string) {
   return string.replace(ESCAPE_REGEXP, '\\$&')
+}
+
+function assertOptionalParamsAreTrailing (path, firstOptionalParamIndex) {
+  // Optional parameters must form a trailing run of the path: once a
+  // parameter is optional, every parameter after it must be optional too.
+  const segments = path.slice(firstOptionalParamIndex).split('/')
+  for (let i = 1; i < segments.length; i++) {
+    const segment = segments[i]
+    // a trailing slash at the end of the path is allowed
+    if (segment === '' && i === segments.length - 1) continue
+    const paramName = segment.slice(1, -1)
+    assert(
+      segment.startsWith(':') &&
+      segment.endsWith('?') &&
+      !paramName.includes('?') &&
+      !paramName.includes('(') &&
+      !paramName.includes(')'),
+      'Optional Parameter needs to be the last parameter of the path'
+    )
+  }
 }
 
 // Called for a path that does not start with `/`. Other than the
