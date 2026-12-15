@@ -57,6 +57,8 @@ const benchmarks = [
   { name: 'long parametric', setupURLs: [{ method: 'GET', url: '/:param' }], arguments: [{ method: 'GET', url: '/longParamParamParamParamParamParam' }] },
   { name: 'short parametric (encoded unoptimized)', setupURLs: [{ method: 'GET', url: '/:param' }], arguments: [{ method: 'GET', url: '/param%2B' }] },
   { name: 'short parametric (encoded optimized)', setupURLs: [{ method: 'GET', url: '/:param' }], arguments: [{ method: 'GET', url: '/param%20' }] },
+  { name: 'encoded percent', setupURLs: [{ method: 'GET', url: '/:param' }], arguments: [{ method: 'GET', url: '/100%25' }] },
+  { name: 'encoded percent and space', setupURLs: [{ method: 'GET', url: '/:param' }], arguments: [{ method: 'GET', url: '/50%25%20off' }] },
   { name: 'two short params', setupURLs: [{ method: 'GET', url: '/:param1/:param2' }], arguments: [{ method: 'GET', url: '/param1/param2' }] },
   { name: 'multi-parametric two short params', setupURLs: [{ method: 'GET', url: '/:param1-:param2' }], arguments: [{ method: 'GET', url: '/param1-param2' }] },
   { name: 'multi-parametric two regex params', setupURLs: [{ method: 'GET', url: '/:param1([a-z]*)1:param2([a-z]*)2' }], arguments: [{ method: 'GET', url: '/param1param2' }] },
