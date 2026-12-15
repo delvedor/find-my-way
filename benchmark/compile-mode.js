@@ -79,6 +79,16 @@ const benchmarks = [
   { name: 'api: encoded param (slow path)', setupURLs: apiRoutes(), arguments: [{ method: 'GET', url: '/api/v1/users/john%20doe' }] },
   { name: 'api: 404', setupURLs: apiRoutes(), arguments: [{ method: 'GET', url: '/api/v2/nothing/here' }] },
   {
+    name: 'backtracking: nested wildcard fallback',
+    setupURLs: ['/a/static/b/c', '/a/:id/sub/static', '/a/:id/sub/:second/files', '/a/:id/sub/*', '/a/*'].map(url => ({ method: 'GET', url })),
+    arguments: [{ method: 'GET', url: '/a/static/sub/static/img' }, { method: 'GET', url: '/a/nonstatic/sub/xyz/abc' }]
+  },
+  {
+    name: 'backtracking: five suffix misses',
+    setupURLs: ['.txt', '.jpg', '.png', '.json', '.html', ''].map(suffix => ({ method: 'GET', url: `/assets/:v${suffix}` })),
+    arguments: ['index.css', 'app.js', 'readme.md', 'logo.svg'].map(file => ({ method: 'GET', url: `/assets/${file}` }))
+  },
+  {
     name: 'api: mixed 8 urls',
     setupURLs: apiRoutes(),
     arguments: [

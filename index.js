@@ -714,11 +714,9 @@ Router.prototype.find = function find (method, path, derivedConstraints) {
         return null
       }
 
-      const stackLength = brothersNodesStack.length
-      paramsCount = brothersNodesStack[stackLength - 1]
-      pathIndex = brothersNodesStack[stackLength - 2]
-      node = brothersNodesStack[stackLength - 3]
-      brothersNodesStack.length = stackLength - 3
+      paramsCount = brothersNodesStack.pop()
+      pathIndex = brothersNodesStack.pop()
+      node = brothersNodesStack.pop()
     }
 
     currentNode = node
@@ -809,11 +807,9 @@ Router.prototype.find = function find (method, path, derivedConstraints) {
         return null
       }
 
-      const stackLength = brothersNodesStack.length
-      paramsCount = brothersNodesStack[stackLength - 1]
-      pathIndex = brothersNodesStack[stackLength - 2]
-      currentNode = brothersNodesStack[stackLength - 3]
-      brothersNodesStack.length = stackLength - 3
+      paramsCount = brothersNodesStack.pop()
+      pathIndex = brothersNodesStack.pop()
+      currentNode = brothersNodesStack.pop()
     }
   }
 }
