@@ -34,12 +34,12 @@ const { createStaticNode, NODE_TYPES } = require('./lib/node')
 const { compileTree } = require('./lib/compiler')
 const Constrainer = require('./lib/constrainer')
 const httpMethods = require('./lib/http-methods')
-const httpMethodStrategy = require('./lib/strategies/http-method')
 const { safeDecodeURI, safeDecodeURIComponent, safeDecodeURINativeScan, safeDecodeURICharScan, MIN_NATIVE_SCAN_LENGTH } = require('./lib/url-sanitizer')
 
 const EMPTY_CONSTRAINTS = Object.freeze({})
 const validatedRegexes = new WeakMap()
 const MAX_CACHED_REGEXES = 128
+const MERGED = Symbol('merged')
 const OPTIONAL_PARAM_REGEXP = /(\/:[^/()]*?)\?(\/?)/
 const ESCAPE_REGEXP = /[.*+?^${}()|[\]\\]/g
 const REMOVE_DUPLICATE_SLASHES_REGEXP = /\/\/+/g
@@ -322,6 +322,13 @@ Router.prototype._on = function _on (method, path, opts, handler, store) {
 
   if (pattern === '*') {
     pattern = '/*'
+  }
+
+  // prettyPrint only needs the tree structure, not the route index or handlers.
+  if (method === MERGED) {
+    currentNode.isLeafNode = true
+    currentNode.routes ??= []
+    return { routes: currentNode.routes, pattern, params }
   }
 
   const sameRoutes = routesWithMethodAndPattern(this, method, pattern)
@@ -940,29 +947,35 @@ Router.prototype._onMaxParamLength = function (path) {
   }
 }
 
+function buildMergedTree (router) {
+  const { version, host, ...strategies } = router.constrainer.strategies
+  const mergedRouter = new Router({ ...router._opts, constraints: strategies })
+  const paths = new Map()
+
+  // Parse each distinct path once, preserving registration order and aliases
+  // like /:id and /:name that have the same pattern but different labels.
+  for (const { method, path, opts, handler, store } of router.routes) {
+    const constraints = { ...opts.constraints }
+    let entry = paths.get(path)
+    if (entry === undefined) {
+      entry = mergedRouter._on(MERGED, path, { constraints })
+      paths.set(path, entry)
+    } else {
+      mergedRouter.constrainer.validateConstraints(constraints)
+    }
+
+    // Merging changes method names and buildPrettyMeta can mutate its input.
+    const { routes, pattern, params } = entry
+    routes.push({ method, path, pattern, params: params.slice(), opts: { constraints }, handler, store })
+  }
+  return mergedRouter.trees[MERGED]
+}
+
 Router.prototype.prettyPrint = function (options = {}) {
   const method = options.method
-
   options.buildPrettyMeta = this.buildPrettyMeta.bind(this)
 
-  let tree = null
-  if (method === undefined) {
-    const { version, host, ...constraints } = this.constrainer.strategies
-    constraints[httpMethodStrategy.name] = httpMethodStrategy
-
-    const mergedRouter = new Router({ ...this._opts, constraints })
-    const mergedRoutes = this.routes.map(route => {
-      const constraints = {
-        ...route.opts.constraints,
-        [httpMethodStrategy.name]: route.method
-      }
-      return { ...route, method: 'MERGED', opts: { constraints } }
-    })
-    mergedRouter._rebuild(mergedRoutes)
-    tree = mergedRouter.trees.MERGED
-  } else {
-    tree = this.trees[method]
-  }
+  const tree = method === undefined ? buildMergedTree(this) : this.trees[method]
 
   if (tree == null) return '(empty tree)'
   return prettyPrintTree(tree, options)
