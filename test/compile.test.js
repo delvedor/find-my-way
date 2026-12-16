@@ -192,6 +192,27 @@ test('large route tables are split into several generated functions', t => {
   t.assert.ok(longest < 1000, `the longest generated function has ${longest} lines`)
 })
 
+test('split subtrees after a parameter preserve offsets and retry encoded paths', t => {
+  const router = FindMyWay()
+  for (let i = 0; i < 80; i++) {
+    router.on('GET', `/:org/projects/p${i}/items/:id`, (req, res, params, store, query) => {
+      return [i, params.org, params.id, query.page]
+    })
+  }
+  router.compile()
+  for (const fn of [router._compiledGET.find, router._compiledGET.lookup]) {
+    t.assert.ok(fn.source.includes('function subtree_'))
+    t.assert.ok(!fn.source.includes('\u0001'))
+  }
+  for (const id of ['42', 'a%2Fb']) {
+    const req = { method: 'GET', url: `/team/projects/p57/items/${id}?page=3` }
+    const expected = [57, 'team', decodeURIComponent(id), '3']
+    const match = router.find(req.method, req.url)
+    t.assert.deepStrictEqual(router.callHandler(match, req, {}), expected)
+    t.assert.deepStrictEqual(router.lookup(req, {}), expected)
+  }
+})
+
 test('regex params with nested capture groups behave like the tree walk', t => {
   assertSameResults(t, ['/n/:id((a)|b)/:rest', '/m/:id((?:a)|b)'], ['/n/a/x', '/n/b/x', '/m/a', '/m/b', '/m/c'])
 })
