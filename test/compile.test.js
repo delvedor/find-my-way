@@ -164,6 +164,25 @@ test('compiled lookup is rebuilt when routes change', t => {
   t.assert.strictEqual(router.find('GET', '/anything/at/all').params['*'], '/anything/at/all')
 })
 
+test('adding a route only invalidates the compiled tree for its method', t => {
+  const router = FindMyWay()
+  router.on(['GET', 'POST', 'PUT'], '/a', () => 'a')
+  router.compile()
+  const get = router._compiledGET
+  const put = router._compiledTrees.PUT
+
+  router.on('POST', '/b', () => 'post b')
+  t.assert.strictEqual(router.find('POST', '/b').handler(), 'post b')
+  t.assert.strictEqual(router._compiledGET, get)
+  t.assert.strictEqual(router._compiledTrees.PUT, put)
+
+  const post = router._compiledTrees.POST
+  router.on('GET', '/b', () => 'get b')
+  t.assert.strictEqual(router.find('GET', '/b').handler(), 'get b')
+  t.assert.strictEqual(router._compiledTrees.POST, post)
+  t.assert.strictEqual(router._compiledTrees.PUT, put)
+})
+
 test('lookup uses the compiled matcher', t => {
   t.plan(3)
   const router = FindMyWay({ defaultRoute: (req, res) => { res.statusCode = 404 } })
