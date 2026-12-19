@@ -104,14 +104,7 @@ function Router (opts) {
   this.constrainer = new Constrainer(opts.constraints)
   this.useSemicolonDelimiter = opts.useSemicolonDelimiter || false
 
-  this.routes = []
-  this._routesByMethodAndPattern = new Map()
-  this.trees = Object.create(null)
-  this._treeGET = null
-
-  // Compiled lookup functions, one per method tree, see compile().
-  this._compiledGET = null
-  this._compiledTrees = Object.create(null)
+  resetRoutes(this)
 }
 
 function routesWithMethodAndPattern (router, method, pattern) {
@@ -178,9 +171,12 @@ Router.prototype._on = function _on (method, path, opts, handler, store) {
   // Let the constrainer know if any constraints are being used now
   this.constrainer.noteUsage(constraints)
 
-  // The tree is about to change: drop any compiled lookup functions
-  this._compiledGET = null
-  this._compiledTrees = Object.create(null)
+  // Only this method's tree is about to change.
+  if (method === 'GET') {
+    this._compiledGET = null
+  } else if (this._compiledTrees[method] !== undefined) {
+    delete this._compiledTrees[method]
+  }
 
   // Boot the tree for this method if it doesn't exist yet
   if (this.trees[method] === undefined) {
@@ -347,7 +343,7 @@ Router.prototype._on = function _on (method, path, opts, handler, store) {
     }
     byPattern.set(pattern, [route])
   }
-  currentNode.addRoute(route, this.constrainer)
+  currentNode.addRoute(route, this)
 }
 
 Router.prototype.hasRoute = function hasRoute (method, path, constraints) {
@@ -522,13 +518,21 @@ Router.prototype.addConstraintStrategy = function (constraints) {
   this._rebuild(this.routes)
 }
 
+function resetRoutes (router) {
+  router.routes = []
+  router._routesByMethodAndPattern = new Map()
+  router._paramsBuilders = new Map()
+  router._unconstrainedMatcher = null
+  router.trees = Object.create(null)
+  router._treeGET = null
+
+  // Compiled lookup functions, one per method tree, see compile().
+  router._compiledGET = null
+  router._compiledTrees = Object.create(null)
+}
+
 Router.prototype.reset = function reset () {
-  this._compiledGET = null
-  this._compiledTrees = Object.create(null)
-  this.trees = Object.create(null)
-  this._treeGET = null
-  this.routes = []
-  this._routesByMethodAndPattern = new Map()
+  resetRoutes(this)
 }
 
 Router.prototype.off = function off (method, path, constraints) {
@@ -542,51 +546,32 @@ Router.prototype.off = function off (method, path, constraints) {
     (typeof constraints === 'object' && !Array.isArray(constraints) && constraints !== null),
     'Constraints should be an object or undefined.')
 
-  // path ends with optional parameter
+  // Expand optional parameters before normalizing, just as on() does.
+  const paths = [path]
   const optionalParamMatch = path.match(OPTIONAL_PARAM_REGEXP)
   if (optionalParamMatch) {
     assert(path.length === optionalParamMatch.index + optionalParamMatch[0].length, 'Optional Parameter needs to be the last parameter of the path')
-
-    const pathFull = path.replace(OPTIONAL_PARAM_REGEXP, '$1$2')
-    const pathOptional = path.replace(OPTIONAL_PARAM_REGEXP, '$2') || '/'
-
-    this.off(method, pathFull, constraints)
-    this.off(method, pathOptional, constraints)
-    return
+    paths[0] = path.replace(OPTIONAL_PARAM_REGEXP, '$1$2')
+    paths.push(path.replace(OPTIONAL_PARAM_REGEXP, '$2') || '/')
   }
 
-  if (this.ignoreDuplicateSlashes) {
-    path = removeDuplicateSlashes(path)
-  }
-
-  if (this.ignoreTrailingSlash) {
-    path = trimLastSlash(path)
+  for (let i = 0; i < paths.length; i++) {
+    if (this.ignoreDuplicateSlashes) paths[i] = removeDuplicateSlashes(paths[i])
+    if (this.ignoreTrailingSlash) paths[i] = trimLastSlash(paths[i])
   }
 
   const methods = Array.isArray(method) ? method : [method]
   for (const method of methods) {
-    this._off(method, path, constraints)
-  }
-}
-
-Router.prototype._off = function _off (method, path, constraints) {
-  // method validation
-  assert(typeof method === 'string', 'Method should be a string')
-  assert(httpMethods.includes(method), `Method '${method}' is not an http method.`)
-
-  function matcherWithoutConstraints (route) {
-    return method !== route.method || path !== route.path
+    assert(typeof method === 'string', 'Method should be a string')
+    assert(httpMethods.includes(method), `Method '${method}' is not an http method.`)
   }
 
-  function matcherWithConstraints (route) {
-    return matcherWithoutConstraints(route) || !deepEqual(constraints, route.opts.constraints || {})
-  }
-
-  const predicate = constraints ? matcherWithConstraints : matcherWithoutConstraints
-
-  // Rebuild tree without the specific route
-  const newRoutes = this.routes.filter(predicate)
-  this._rebuild(newRoutes)
+  // Remove all matching methods and path variants in a single rebuild.
+  const newRoutes = this.routes.filter(route => {
+    if (!paths.includes(route.path) || !methods.includes(route.method)) return true
+    return constraints !== undefined && !deepEqual(constraints, route.opts.constraints || {})
+  })
+  if (newRoutes.length !== this.routes.length) this._rebuild(newRoutes)
 }
 
 Router.prototype.lookup = function lookup (req, res, ctx, done) {
@@ -714,11 +699,9 @@ Router.prototype.find = function find (method, path, derivedConstraints) {
         return null
       }
 
-      const stackLength = brothersNodesStack.length
-      paramsCount = brothersNodesStack[stackLength - 1]
-      pathIndex = brothersNodesStack[stackLength - 2]
-      node = brothersNodesStack[stackLength - 3]
-      brothersNodesStack.length = stackLength - 3
+      paramsCount = brothersNodesStack.pop()
+      pathIndex = brothersNodesStack.pop()
+      node = brothersNodesStack.pop()
     }
 
     currentNode = node
@@ -809,11 +792,9 @@ Router.prototype.find = function find (method, path, derivedConstraints) {
         return null
       }
 
-      const stackLength = brothersNodesStack.length
-      paramsCount = brothersNodesStack[stackLength - 1]
-      pathIndex = brothersNodesStack[stackLength - 2]
-      currentNode = brothersNodesStack[stackLength - 3]
-      brothersNodesStack.length = stackLength - 3
+      paramsCount = brothersNodesStack.pop()
+      pathIndex = brothersNodesStack.pop()
+      currentNode = brothersNodesStack.pop()
     }
   }
 }
