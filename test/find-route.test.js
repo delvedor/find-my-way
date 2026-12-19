@@ -51,6 +51,44 @@ test('findRoute returns handler and store for a static route', (t) => {
   equalRouters(t, findMyWay, fundMyWayClone)
 })
 
+test('indexed lookups preserve registered names, constraints and normalized paths', t => {
+  const router = FindMyWay({ caseSensitive: false, ignoreDuplicateSlashes: true, ignoreTrailingSlash: true })
+  const plain = () => {}
+  const hosted = () => {}
+  const store = { name: 'files' }
+  const constraints = { host: 'example.com' }
+  const path = '/v1.0/Org/:org/Users/:user/*'
+  router.on('GET', path, plain)
+  router.on('GET', '/v1.0/Org/:team/Users/:id/*', { constraints }, hosted, store)
+
+  const query = '/v1.0//org/:x/users/:y/*/'
+  t.assert.deepStrictEqual(router.findRoute('GET', query, constraints), {
+    handler: hosted, store, params: ['team', 'id', '*']
+  })
+  t.assert.strictEqual(router.findRoute('GET', query, {}).handler, plain)
+  t.assert.strictEqual(router.hasRoute('GET', query, { host: 'other.com' }), false)
+  t.assert.strictEqual(router.hasRoute('GET', '/v1.0/org/acme/users/42/*'), false)
+  router.off('GET', path)
+  t.assert.strictEqual(router.hasRoute('GET', query), false)
+  t.assert.strictEqual(router.hasRoute('GET', query, constraints), true)
+})
+
+test('findRoute keeps literal colons, plain parameters and regex suffixes distinct', t => {
+  const router = FindMyWay()
+  const literal = () => {}
+  const plain = () => {}
+  const suffix = () => {}
+  router.on('GET', '/items/::id', literal)
+  router.on('GET', '/items/:id', plain)
+  router.on('GET', '/items/:id.json', suffix)
+
+  t.assert.strictEqual(router.findRoute('GET', '/items/::id').handler, literal)
+  t.assert.strictEqual(router.findRoute('GET', '/items/:name').handler, plain)
+  t.assert.strictEqual(router.findRoute('GET', '/items/:name.json').handler, suffix)
+  t.assert.strictEqual(router.findRoute('GET', '/items/:name.csv'), null)
+  t.assert.throws(() => router.hasRoute('GET', '/items/*/detail'), /Wildcard must be the last/)
+})
+
 test('findRoute returns null for a static route', (t) => {
   t.plan(7)
 
