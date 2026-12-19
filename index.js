@@ -37,6 +37,7 @@ const httpMethods = require('./lib/http-methods')
 const httpMethodStrategy = require('./lib/strategies/http-method')
 const { safeDecodeURI, safeDecodeURIComponent, safeDecodeURINativeScan, safeDecodeURICharScan, MIN_NATIVE_SCAN_LENGTH } = require('./lib/url-sanitizer')
 
+const EMPTY_CONSTRAINTS = Object.freeze({})
 const validatedRegexes = new WeakMap()
 const MAX_CACHED_REGEXES = 128
 const OPTIONAL_PARAM_REGEXP = /(\/:[^/()]*?)\?(\/?)/
@@ -106,14 +107,7 @@ function Router (opts) {
   this.constrainer = new Constrainer(opts.constraints)
   this.useSemicolonDelimiter = opts.useSemicolonDelimiter || false
 
-  this.routes = []
-  this._routesByMethodAndPattern = new Map()
-  this.trees = Object.create(null)
-  this._treeGET = null
-
-  // Compiled lookup functions, one per method tree, see compile().
-  this._compiledGET = null
-  this._compiledTrees = Object.create(null)
+  resetRoutes(this)
 }
 
 function routesWithMethodAndPattern (router, method, pattern) {
@@ -180,9 +174,12 @@ Router.prototype._on = function _on (method, path, opts, handler, store) {
   // Let the constrainer know if any constraints are being used now
   this.constrainer.noteUsage(constraints)
 
-  // The tree is about to change: drop any compiled lookup functions
-  this._compiledGET = null
-  this._compiledTrees = Object.create(null)
+  // Only this method's tree is about to change.
+  if (method === 'GET') {
+    this._compiledGET = null
+  } else if (this._compiledTrees[method] !== undefined) {
+    delete this._compiledTrees[method]
+  }
 
   // Boot the tree for this method if it doesn't exist yet
   if (this.trees[method] === undefined) {
@@ -349,7 +346,7 @@ Router.prototype._on = function _on (method, path, opts, handler, store) {
     }
     byPattern.set(pattern, [route])
   }
-  currentNode.addRoute(route, this.constrainer)
+  currentNode.addRoute(route, this)
 }
 
 Router.prototype.hasRoute = function hasRoute (method, path, constraints) {
@@ -357,8 +354,9 @@ Router.prototype.hasRoute = function hasRoute (method, path, constraints) {
   return route !== null
 }
 
-Router.prototype.findRoute = function findNode (method, path, constraints = {}) {
-  if (this.trees[method] === undefined) {
+Router.prototype.findRoute = function findNode (method, path, constraints = EMPTY_CONSTRAINTS) {
+  const root = this.trees[method]
+  if (root === undefined) {
     return null
   }
 
@@ -371,12 +369,39 @@ Router.prototype.findRoute = function findNode (method, path, constraints = {}) 
     path = trimLastSlash(path)
   }
 
-  let pattern = path
+  let pattern = findRoutePattern(this, root, path)
+  if (pattern === null) return null
+  if (!this.caseSensitive) pattern = pattern.toLowerCase()
 
-  let currentNode = this.trees[method]
+  const sameRoutes = routesWithMethodAndPattern(this, method, pattern)
+  if (sameRoutes === undefined) return null
+
+  for (const route of sameRoutes) {
+    if (deepEqual(route.opts.constraints || EMPTY_CONSTRAINTS, constraints)) {
+      return { handler: route.handler, store: route.store, params: route.params }
+    }
+  }
+  return null
+}
+
+function findRoutePattern (router, currentNode, pattern) {
+  // Static paths and terminal wildcards are already index keys. For plain
+  // parameters, registration only removes the names, keeping each colon.
+  const wildcard = pattern.indexOf('*')
+  if (wildcard === -1 || wildcard === pattern.length - 1) {
+    const colon = pattern.indexOf(':')
+    if (colon === -1) return pattern
+    // A double colon is literal; `-`, `.` and `(` can start a suffix or regex.
+    if (!/::|[-.(]/.test(pattern.slice(colon))) {
+      return pattern.indexOf('/', colon) === -1
+        ? pattern.slice(0, colon + 1)
+        : pattern.replace(/:[^/]*/g, ':')
+    }
+  }
+
+  // Regexes can share a canonical pattern, so verify their nodes in the tree.
+  // Keep the full parser for escaped colons and wildcard validation as well.
   let parentNodePathIndex = currentNode.prefix.length
-
-  const params = []
   for (let i = 0; i <= pattern.length; i++) {
     if (pattern.charCodeAt(i) === 58 && pattern.charCodeAt(i + 1) === 58) {
       // It's a double colon
@@ -389,13 +414,10 @@ Router.prototype.findRoute = function findNode (method, path, constraints = {}) 
 
     if (isParametricNode || isWildcardNode || (i === pattern.length && i !== parentNodePathIndex)) {
       let staticNodePath = pattern.slice(parentNodePathIndex, i)
-      if (!this.caseSensitive) {
+      if (!router.caseSensitive) {
         staticNodePath = staticNodePath.toLowerCase()
       }
-      staticNodePath = staticNodePath.replaceAll('::', ':')
-      staticNodePath = staticNodePath.replaceAll('%', '%25')
-      // add the static part of the route to the tree
-      currentNode = currentNode.getStaticChild(staticNodePath)
+      currentNode = currentNode.getStaticChild(escapeStaticPart(staticNodePath))
       if (currentNode === null) {
         return null
       }
@@ -410,8 +432,7 @@ Router.prototype.findRoute = function findNode (method, path, constraints = {}) 
       // static parts between parameters survive into the pattern.
       let nodePatternParts = ''
 
-      let lastParamStartIndex = i + 1
-      for (let j = lastParamStartIndex; ; j++) {
+      for (let j = i + 1; ; j++) {
         const charCode = pattern.charCodeAt(j)
 
         const isRegexParam = charCode === 40
@@ -419,17 +440,14 @@ Router.prototype.findRoute = function findNode (method, path, constraints = {}) 
         const isEndOfNode = charCode === 47 || j === pattern.length
 
         if (isRegexParam || isStaticPart || isEndOfNode) {
-          const paramName = pattern.slice(lastParamStartIndex, j)
-          params.push(paramName)
-
           isRegexNode = isRegexNode || isRegexParam || isStaticPart
 
           if (isRegexParam) {
             const endOfRegexIndex = getClosingParenthensePosition(pattern, j)
             const regexString = pattern.slice(j, endOfRegexIndex + 1)
 
-            if (!this.allowUnsafeRegex) {
-              validateRegex(this.trees, regexString, false)
+            if (!router.allowUnsafeRegex) {
+              validateRegex(router.trees, regexString, false)
             }
 
             regexps.push(trimRegExpStartAndEnd(regexString))
@@ -454,23 +472,20 @@ Router.prototype.findRoute = function findNode (method, path, constraints = {}) 
 
           let staticPart = pattern.slice(staticPartStartIndex, j)
           if (staticPart) {
-            staticPart = staticPart.replaceAll('::', ':')
-            staticPart = staticPart.replaceAll('%', '%25')
+            staticPart = escapeStaticPart(staticPart)
             regexps.push(backtrack = escapeRegExp(staticPart))
           }
 
-          lastParamStartIndex = j + 1
           nodePatternParts += '()' + staticPart
 
           if (isEndOfNode || pattern.charCodeAt(j) === 47 || j === pattern.length) {
             const nodePattern = isRegexNode ? nodePatternParts : staticPart
-            const nodePath = pattern.slice(i, j)
 
             pattern = pattern.slice(0, i + 1) + nodePattern + pattern.slice(j)
             i += nodePattern.length
 
             const regex = isRegexNode ? new RegExp('^' + regexps.join('') + '$') : null
-            currentNode = currentNode.getParametricChild(regex, staticPart || null, nodePath)
+            currentNode = currentNode.getParametricChild(regex)
             if (currentNode === null) {
               return null
             }
@@ -480,8 +495,6 @@ Router.prototype.findRoute = function findNode (method, path, constraints = {}) 
         }
       }
     } else if (isWildcardNode) {
-      // add the wildcard parameter
-      params.push('*')
       currentNode = currentNode.getWildcardChild()
 
       parentNodePathIndex = i + 1
@@ -492,27 +505,7 @@ Router.prototype.findRoute = function findNode (method, path, constraints = {}) 
     }
   }
 
-  if (!this.caseSensitive) {
-    pattern = pattern.toLowerCase()
-  }
-
-  const sameRoutes = routesWithMethodAndPattern(this, method, pattern)
-  if (sameRoutes === undefined) {
-    return null
-  }
-
-  for (const existRoute of sameRoutes) {
-    const routeConstraints = existRoute.opts.constraints || {}
-    if (deepEqual(routeConstraints, constraints)) {
-      return {
-        handler: existRoute.handler,
-        store: existRoute.store,
-        params: existRoute.params
-      }
-    }
-  }
-
-  return null
+  return pattern
 }
 
 Router.prototype.hasConstraintStrategy = function (strategyName) {
@@ -524,13 +517,21 @@ Router.prototype.addConstraintStrategy = function (constraints) {
   this._rebuild(this.routes)
 }
 
+function resetRoutes (router) {
+  router.routes = []
+  router._routesByMethodAndPattern = new Map()
+  router._paramsBuilders = new Map()
+  router._unconstrainedMatcher = null
+  router.trees = Object.create(null)
+  router._treeGET = null
+
+  // Compiled lookup functions, one per method tree, see compile().
+  router._compiledGET = null
+  router._compiledTrees = Object.create(null)
+}
+
 Router.prototype.reset = function reset () {
-  this._compiledGET = null
-  this._compiledTrees = Object.create(null)
-  this.trees = Object.create(null)
-  this._treeGET = null
-  this.routes = []
-  this._routesByMethodAndPattern = new Map()
+  resetRoutes(this)
 }
 
 Router.prototype.off = function off (method, path, constraints) {
@@ -544,51 +545,32 @@ Router.prototype.off = function off (method, path, constraints) {
     (typeof constraints === 'object' && !Array.isArray(constraints) && constraints !== null),
     'Constraints should be an object or undefined.')
 
-  // path ends with optional parameter
+  // Expand optional parameters before normalizing, just as on() does.
+  const paths = [path]
   const optionalParamMatch = path.match(OPTIONAL_PARAM_REGEXP)
   if (optionalParamMatch) {
     assert(path.length === optionalParamMatch.index + optionalParamMatch[0].length, 'Optional Parameter needs to be the last parameter of the path')
-
-    const pathFull = path.replace(OPTIONAL_PARAM_REGEXP, '$1$2')
-    const pathOptional = path.replace(OPTIONAL_PARAM_REGEXP, '$2') || '/'
-
-    this.off(method, pathFull, constraints)
-    this.off(method, pathOptional, constraints)
-    return
+    paths[0] = path.replace(OPTIONAL_PARAM_REGEXP, '$1$2')
+    paths.push(path.replace(OPTIONAL_PARAM_REGEXP, '$2') || '/')
   }
 
-  if (this.ignoreDuplicateSlashes) {
-    path = removeDuplicateSlashes(path)
-  }
-
-  if (this.ignoreTrailingSlash) {
-    path = trimLastSlash(path)
+  for (let i = 0; i < paths.length; i++) {
+    if (this.ignoreDuplicateSlashes) paths[i] = removeDuplicateSlashes(paths[i])
+    if (this.ignoreTrailingSlash) paths[i] = trimLastSlash(paths[i])
   }
 
   const methods = Array.isArray(method) ? method : [method]
   for (const method of methods) {
-    this._off(method, path, constraints)
-  }
-}
-
-Router.prototype._off = function _off (method, path, constraints) {
-  // method validation
-  assert(typeof method === 'string', 'Method should be a string')
-  assert(httpMethods.includes(method), `Method '${method}' is not an http method.`)
-
-  function matcherWithoutConstraints (route) {
-    return method !== route.method || path !== route.path
+    assert(typeof method === 'string', 'Method should be a string')
+    assert(httpMethods.includes(method), `Method '${method}' is not an http method.`)
   }
 
-  function matcherWithConstraints (route) {
-    return matcherWithoutConstraints(route) || !deepEqual(constraints, route.opts.constraints || {})
-  }
-
-  const predicate = constraints ? matcherWithConstraints : matcherWithoutConstraints
-
-  // Rebuild tree without the specific route
-  const newRoutes = this.routes.filter(predicate)
-  this._rebuild(newRoutes)
+  // Remove all matching methods and path variants in a single rebuild.
+  const newRoutes = this.routes.filter(route => {
+    if (!paths.includes(route.path) || !methods.includes(route.method)) return true
+    return constraints !== undefined && !deepEqual(constraints, route.opts.constraints || {})
+  })
+  if (newRoutes.length !== this.routes.length) this._rebuild(newRoutes)
 }
 
 Router.prototype.lookup = function lookup (req, res, ctx, done) {
@@ -716,11 +698,9 @@ Router.prototype.find = function find (method, path, derivedConstraints) {
         return null
       }
 
-      const stackLength = brothersNodesStack.length
-      paramsCount = brothersNodesStack[stackLength - 1]
-      pathIndex = brothersNodesStack[stackLength - 2]
-      node = brothersNodesStack[stackLength - 3]
-      brothersNodesStack.length = stackLength - 3
+      paramsCount = brothersNodesStack.pop()
+      pathIndex = brothersNodesStack.pop()
+      node = brothersNodesStack.pop()
     }
 
     currentNode = node
@@ -811,11 +791,9 @@ Router.prototype.find = function find (method, path, derivedConstraints) {
         return null
       }
 
-      const stackLength = brothersNodesStack.length
-      paramsCount = brothersNodesStack[stackLength - 1]
-      pathIndex = brothersNodesStack[stackLength - 2]
-      currentNode = brothersNodesStack[stackLength - 3]
-      brothersNodesStack.length = stackLength - 3
+      paramsCount = brothersNodesStack.pop()
+      pathIndex = brothersNodesStack.pop()
+      currentNode = brothersNodesStack.pop()
     }
   }
 }
@@ -1017,6 +995,12 @@ Router.removeDuplicateSlashes = removeDuplicateSlashes
 Router.trimLastSlash = trimLastSlash
 
 module.exports = Router
+
+function escapeStaticPart (part) {
+  if (part.includes('::')) part = part.replaceAll('::', ':')
+  if (part.includes('%')) part = part.replaceAll('%', '%25')
+  return part
+}
 
 function escapeRegExp (string) {
   return string.replace(ESCAPE_REGEXP, '\\$&')
