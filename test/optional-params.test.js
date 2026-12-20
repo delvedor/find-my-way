@@ -380,3 +380,17 @@ test('off should remove root optional param route', (t) => {
   t.assert.equal(findMyWay.find('GET', '/'), null)
   t.assert.equal(findMyWay.find('GET', '/123'), null)
 })
+
+test('off removes only optional variants for the requested methods', (t) => {
+  const router = FindMyWay()
+  const handler = () => {}
+  const pattern = '/example/:foo?/:bar?'
+  router.on(['GET', 'POST'], pattern, handler)
+  router.on('GET', '/unrelated', handler)
+  router.off('GET', pattern)
+  for (const path of ['/example', '/example/a', '/example/a/b']) {
+    t.assert.equal(router.find('GET', path), null)
+    t.assert.equal(router.find('POST', path)?.handler, handler)
+  }
+  t.assert.equal(router.find('GET', '/unrelated')?.handler, handler)
+})
