@@ -23,7 +23,7 @@ describe('should support shorthand', t => {
 })
 
 test('should support `.all` shorthand', t => {
-  t.plan(11)
+  t.plan(12)
   const findMyWay = FindMyWay()
 
   findMyWay.all('/test', () => {
