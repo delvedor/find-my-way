@@ -38,6 +38,8 @@ const httpMethodStrategy = require('./lib/strategies/http-method')
 const { safeDecodeURI, safeDecodeURIComponent, safeDecodeURINativeScan, safeDecodeURICharScan, MIN_NATIVE_SCAN_LENGTH } = require('./lib/url-sanitizer')
 
 const EMPTY_CONSTRAINTS = Object.freeze({})
+const validatedRegexes = new WeakMap()
+const MAX_CACHED_REGEXES = 128
 const OPTIONAL_PARAM_REGEXP = /(\/:[^/()]*?)\?(\/?)/
 const ESCAPE_REGEXP = /[.*+?^${}()|[\]\\]/g
 const REMOVE_DUPLICATE_SLASHES_REGEXP = /\/\/+/g
@@ -254,7 +256,7 @@ Router.prototype._on = function _on (method, path, opts, handler, store) {
             const regexString = pattern.slice(j, endOfRegexIndex + 1)
 
             if (!this.allowUnsafeRegex) {
-              assert(isRegexSafe(new RegExp(regexString)), `The regex '${regexString}' is not safe!`)
+              validateRegex(this.trees, regexString, true)
             }
 
             regexps.push(trimRegExpStartAndEnd(regexString))
@@ -445,7 +447,7 @@ function findRoutePattern (router, currentNode, pattern) {
             const regexString = pattern.slice(j, endOfRegexIndex + 1)
 
             if (!router.allowUnsafeRegex) {
-              assert(isRegexSafe(new RegExp(regexString)), `The regex '${regexString}' is not safe!`)
+              validateRegex(router.trees, regexString, false)
             }
 
             regexps.push(trimRegExpStartAndEnd(regexString))
@@ -1065,6 +1067,22 @@ function trimLastSlash (path) {
     return path.slice(0, -1)
   }
   return path
+}
+
+// Key by the current trees so reset and rebuild start with a fresh cache.
+// Only registration adds entries; definition queries can reuse but not fill it.
+function validateRegex (trees, source, cacheResult) {
+  const cached = validatedRegexes.get(trees)
+  if (cached?.has(source)) return
+
+  assert(isRegexSafe(new RegExp(source)), `The regex '${source}' is not safe!`)
+  if (!cacheResult) return
+
+  if (cached === undefined) {
+    validatedRegexes.set(trees, new Set([source]))
+  } else if (cached.size < MAX_CACHED_REGEXES) {
+    cached.add(source)
+  }
 }
 
 function trimRegExpStartAndEnd (regexString) {
