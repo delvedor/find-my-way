@@ -348,11 +348,13 @@ test('pretty print commonPrefix - handle constrained routes', t => {
 })
 
 test('pretty print commonPrefix - handle method constraint', t => {
-  t.plan(2)
+  t.plan(3)
 
+  const validated = []
   const findMyWay = FindMyWay()
   findMyWay.addConstraintStrategy({
     name: 'method',
+    validate: value => validated.push(value),
     storage: function () {
       const handlers = {}
       return {
@@ -371,10 +373,12 @@ test('pretty print commonPrefix - handle method constraint', t => {
   findMyWay.on('GET', '/test/:hello', { constraints: { method: 'bar' } }, () => {})
   findMyWay.on('GET', '/test/:hello', { constraints: { method: 'baz' } }, () => {})
 
+  validated.length = 0
   const arrayTree = findMyWay.prettyPrint({
     commonPrefix: false,
     methodConstraintName: 'methodOverride'
   })
+  t.assert.deepStrictEqual(validated, ['foo', 'bar', 'baz'])
 
   const arrayExpected = `\
 └── /test (GET)
@@ -659,6 +663,53 @@ test('pretty print includeMeta - buildPrettyMeta function', t => {
 
   t.assert.equal(typeof radixTree, 'string')
   t.assert.equal(radixTree, radixExpected)
+})
+
+test('pretty print - preserve interleaved methods and parameter names across root changes', t => {
+  t.plan(2)
+
+  const router = FindMyWay()
+  const handler = () => {}
+  router.on('GET', '/items/:id', handler)
+  router.on('POST', '/items/:name', handler)
+  router.on('PUT', '/items/:id', handler)
+  router.on('OPTIONS', '*', handler)
+  router.on('DELETE', '/items/:id', handler)
+
+  t.assert.equal(router.prettyPrint({ commonPrefix: false }), `\
+├── /items/:id|:name (GET, POST, PUT, DELETE)
+└── * (OPTIONS)
+`)
+  router.off('POST', '/items/:name')
+  t.assert.equal(router.prettyPrint({ commonPrefix: false }), `\
+├── /items/:id (GET, PUT, DELETE)
+└── * (OPTIONS)
+`)
+})
+
+test('pretty print - isolate merged metadata callbacks from other methods and registered routes', t => {
+  t.plan(5)
+
+  const router = FindMyWay({
+    buildPrettyMeta (route) {
+      const name = route.params.pop()
+      delete route.opts.constraints.host
+      return { name }
+    }
+  })
+  const opts = { constraints: { host: 'example.com' } }
+  const handler = () => {}
+  router.on(['GET', 'POST'], '/items/:id', opts, handler)
+
+  const expected = `\
+└── /items/:id (GET, POST)
+    • (name) "id"
+`
+  t.assert.equal(router.prettyPrint({ commonPrefix: false, includeMeta: true }), expected)
+  t.assert.equal(router.prettyPrint({ commonPrefix: false, includeMeta: true }), expected)
+  t.assert.equal(opts.constraints.host, 'example.com')
+  t.assert.equal(router.prettyPrint({ commonPrefix: false }), '└── /items/:id (GET, POST) {"host":"example.com"}\n')
+  t.assert.equal(router.find('GET', '/items/42', opts.constraints).params.id, '42')
 })
 
 test('pretty print - print all methods', t => {
