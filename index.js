@@ -38,7 +38,6 @@ const httpMethodStrategy = require('./lib/strategies/http-method')
 const { safeDecodeURI, safeDecodeURIComponent, safeDecodeURINativeScan, safeDecodeURICharScan, MIN_NATIVE_SCAN_LENGTH } = require('./lib/url-sanitizer')
 
 const EMPTY_CONSTRAINTS = Object.freeze({})
-const validatedRegexes = new WeakMap()
 const MAX_CACHED_REGEXES = 128
 const OPTIONAL_PARAM_REGEXP = /(\/:[^/()]*?)\?(\/?)/
 const ESCAPE_REGEXP = /[.*+?^${}()|[\]\\]/g
@@ -256,7 +255,7 @@ Router.prototype._on = function _on (method, path, opts, handler, store) {
             const regexString = pattern.slice(j, endOfRegexIndex + 1)
 
             if (!this.allowUnsafeRegex) {
-              validateRegex(this.trees, regexString, true)
+              validateRegex(this, regexString, true)
             }
 
             regexps.push(trimRegExpStartAndEnd(regexString))
@@ -447,7 +446,7 @@ function findRoutePattern (router, currentNode, pattern) {
             const regexString = pattern.slice(j, endOfRegexIndex + 1)
 
             if (!router.allowUnsafeRegex) {
-              validateRegex(router.trees, regexString, false)
+              validateRegex(router, regexString, false)
             }
 
             regexps.push(trimRegExpStartAndEnd(regexString))
@@ -521,6 +520,7 @@ function resetRoutes (router) {
   router.routes = []
   router._routesByMethodAndPattern = new Map()
   router._paramsBuilders = new Map()
+  router._validatedRegexes = null
   router._unconstrainedMatcher = null
   router.trees = Object.create(null)
   router._treeGET = null
@@ -1069,20 +1069,15 @@ function trimLastSlash (path) {
   return path
 }
 
-// Key by the current trees so reset and rebuild start with a fresh cache.
 // Only registration adds entries; definition queries can reuse but not fill it.
-function validateRegex (trees, source, cacheResult) {
-  const cached = validatedRegexes.get(trees)
-  if (cached?.has(source)) return
+function validateRegex (router, source, cacheResult) {
+  if (router._validatedRegexes?.has(source)) return
 
   assert(isRegexSafe(new RegExp(source)), `The regex '${source}' is not safe!`)
   if (!cacheResult) return
 
-  if (cached === undefined) {
-    validatedRegexes.set(trees, new Set([source]))
-  } else if (cached.size < MAX_CACHED_REGEXES) {
-    cached.add(source)
-  }
+  const cached = router._validatedRegexes ??= new Set()
+  if (cached.size < MAX_CACHED_REGEXES) cached.add(source)
 }
 
 function trimRegExpStartAndEnd (regexString) {
