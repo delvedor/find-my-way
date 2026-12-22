@@ -39,6 +39,21 @@ test('reuse validated expressions across routes and definition queries until res
   t.assert.equal(checks.length, 4)
 })
 
+test('off rebuilds the validation cache from the remaining routes', t => {
+  t.plan(3)
+  const { Router, checks } = trackValidation()
+  const router = Router()
+  router.on('GET', '/items/:id(abc)', handler)
+  router.on('POST', '/items/:id(def)', handler)
+  checks.length = 0
+
+  router.off('POST', '/items/:id(def)')
+  t.assert.deepStrictEqual(checks, ['(abc)'])
+  t.assert.ok(router.hasRoute('GET', '/items/:id(abc)'))
+  router.on('POST', '/items/:id(def)', handler)
+  t.assert.deepStrictEqual(checks, ['(abc)', '(def)'])
+})
+
 test('definition queries do not populate the validation cache', t => {
   t.plan(3)
   const { Router, checks } = trackValidation()
