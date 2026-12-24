@@ -35,6 +35,68 @@ test('A route supports wildcard host constraints', t => {
   t.assert.ok(!findMyWay.find('GET', '/', { host: 'example.com' }))
 })
 
+test('A host constraint matches a Host header that carries a port', t => {
+  t.plan(4)
+
+  const findMyWay = FindMyWay()
+
+  findMyWay.on('GET', '/', {}, alpha)
+  findMyWay.on('GET', '/', { constraints: { host: 'example.com' } }, beta)
+
+  t.assert.equal(findMyWay.find('GET', '/', { host: 'example.com' }).handler, beta)
+  t.assert.equal(findMyWay.find('GET', '/', { host: 'example.com:8080' }).handler, beta)
+  t.assert.equal(findMyWay.find('GET', '/', { host: 'EXAMPLE.com:8080' }).handler, beta)
+  t.assert.equal(findMyWay.find('GET', '/', { host: 'other.com:8080' }).handler, alpha)
+})
+
+test('A host constraint that names a port wins over the bare host', t => {
+  t.plan(3)
+
+  const findMyWay = FindMyWay()
+
+  findMyWay.on('GET', '/', { constraints: { host: 'example.com' } }, alpha)
+  findMyWay.on('GET', '/', { constraints: { host: 'example.com:8080' } }, beta)
+
+  t.assert.equal(findMyWay.find('GET', '/', { host: 'example.com:8080' }).handler, beta)
+  t.assert.equal(findMyWay.find('GET', '/', { host: 'example.com:9090' }).handler, alpha)
+  t.assert.equal(findMyWay.find('GET', '/', { host: 'example.com' }).handler, alpha)
+})
+
+test('A host constraint matches an IPv6 host that carries a port', t => {
+  t.plan(3)
+
+  const findMyWay = FindMyWay()
+
+  findMyWay.on('GET', '/', { constraints: { host: '[::1]' } }, alpha)
+
+  t.assert.equal(findMyWay.find('GET', '/', { host: '[::1]' }).handler, alpha)
+  t.assert.equal(findMyWay.find('GET', '/', { host: '[::1]:8080' }).handler, alpha)
+  t.assert.ok(!findMyWay.find('GET', '/', { host: '[::2]:8080' }))
+})
+
+test('A regexp host constraint matches a Host header that carries a port', t => {
+  t.plan(3)
+
+  const findMyWay = FindMyWay()
+
+  findMyWay.on('GET', '/', { constraints: { host: /^Api\.Example\.org$/ } }, alpha)
+
+  t.assert.equal(findMyWay.find('GET', '/', { host: 'Api.Example.org' }).handler, alpha)
+  t.assert.equal(findMyWay.find('GET', '/', { host: 'Api.Example.org:8080' }).handler, alpha)
+  t.assert.ok(!findMyWay.find('GET', '/', { host: 'Api.Example.com:8080' }))
+})
+
+test('A host constraint keeps a suffix that is not a port', t => {
+  t.plan(2)
+
+  const findMyWay = FindMyWay()
+
+  findMyWay.on('GET', '/', { constraints: { host: 'example.com' } }, alpha)
+
+  t.assert.ok(!findMyWay.find('GET', '/', { host: 'example.com:http' }))
+  t.assert.ok(!findMyWay.find('GET', '/', { host: '::1' }))
+})
+
 test('Host constraints match regardless of the case of the host', t => {
   t.plan(7)
 
