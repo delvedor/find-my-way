@@ -40,6 +40,7 @@ const EMPTY_CONSTRAINTS = Object.freeze({})
 const MAX_CACHED_REGEXES = 128
 const MERGED = Symbol('merged')
 const OPTIONAL_PARAM_REGEXP = /(\/:[^/()]*?)\?(\/?)/
+const BRACED_PARAM_REGEXP = /\{[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)+\}(?=[(./-]|$|\?\/?$)/y
 const ESCAPE_REGEXP = /[.*+?^${}()|[\]\\]/g
 const REMOVE_DUPLICATE_SLASHES_REGEXP = /\/\/+/g
 
@@ -237,6 +238,8 @@ Router.prototype._on = function _on (method, path, opts, handler, store) {
 
       let lastParamStartIndex = i + 1
       for (let j = lastParamStartIndex; ; j++) {
+        const bracedParamEnd = j === lastParamStartIndex ? getBracedParamEnd(pattern, j) : -1
+        if (bracedParamEnd !== -1) j = bracedParamEnd
         const charCode = pattern.charCodeAt(j)
 
         const isRegexParam = charCode === 40
@@ -244,7 +247,9 @@ Router.prototype._on = function _on (method, path, opts, handler, store) {
         const isEndOfNode = charCode === 47 || j === pattern.length
 
         if (isRegexParam || isStaticPart || isEndOfNode) {
-          const paramName = pattern.slice(lastParamStartIndex, j)
+          const paramName = bracedParamEnd === -1
+            ? pattern.slice(lastParamStartIndex, j)
+            : pattern.slice(lastParamStartIndex + 1, j - 1)
           params.push(paramName)
           nodeParamCount++
 
@@ -390,6 +395,15 @@ Router.prototype.findRoute = function findNode (method, path, constraints = EMPT
   return null
 }
 
+function getBracedParamEnd (pattern, start, allowOptional = false) {
+  if (pattern.charCodeAt(start) !== 123) return -1 // '{'
+  BRACED_PARAM_REGEXP.lastIndex = start
+  if (!BRACED_PARAM_REGEXP.test(pattern)) return -1
+  const end = BRACED_PARAM_REGEXP.lastIndex
+  if (pattern.charCodeAt(end) === 63 && (!allowOptional || pattern.charCodeAt(start - 2) !== 47)) return -1
+  return end
+}
+
 function findRoutePattern (router, currentNode, pattern) {
   // Static paths and terminal wildcards are already index keys. For plain
   // parameters, registration only removes the names, keeping each colon.
@@ -438,7 +452,15 @@ function findRoutePattern (router, currentNode, pattern) {
       // static parts between parameters survive into the pattern.
       let nodePatternParts = ''
 
-      for (let j = i + 1; ; j++) {
+      let lastParamStartIndex = i + 1
+      for (let j = lastParamStartIndex; ; j++) {
+        if (j === lastParamStartIndex) {
+          const bracedParamEnd = getBracedParamEnd(pattern, j, true)
+          if (bracedParamEnd !== -1) {
+            // on() strips the optional marker before registering the full route.
+            j = bracedParamEnd + (pattern.charCodeAt(bracedParamEnd) === 63 ? 1 : 0)
+          }
+        }
         const charCode = pattern.charCodeAt(j)
 
         const isRegexParam = charCode === 40
@@ -482,6 +504,7 @@ function findRoutePattern (router, currentNode, pattern) {
             regexps.push(backtrack = escapeRegExp(staticPart))
           }
 
+          lastParamStartIndex = j + 1
           nodePatternParts += '()' + staticPart
 
           if (isEndOfNode || pattern.charCodeAt(j) === 47 || j === pattern.length) {

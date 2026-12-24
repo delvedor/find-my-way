@@ -304,6 +304,10 @@ router.on('GET', '/example/:userId/:secretToken', (req, res, params) => {}))
 router.on('GET', '/example/*', (req, res, params) => {}))
 ```
 
+To use a hyphen in a parameter name, wrap the name in braces, for example `/example/:{user-id}`.
+Inside the braces, hyphens must separate non-empty groups of ASCII letters, digits, or underscores.
+Without braces, `:user-id` still matches a `user` parameter followed by the literal `-id`.
+
 Regular expression routes are supported as well, but pay attention, RegExp are very expensive in term of performance!<br>
 If you want to declare a regular expression route, you must put the regular expression inside round parenthesis after the parameter name.
 ```js
