@@ -234,6 +234,10 @@ Router.prototype._on = function _on (method, path, opts, handler, store) {
       // valid match. It is used to bound the regex input on lookup.
       let nodeParamCount = 0
       let nodeStaticLength = 0
+      // Index of the capture group that holds each parameter. They are not
+      // consecutive when a parameter regex has capture groups of its own.
+      const regexGroupIndexes = []
+      let nextGroupIndex = 1
 
       let lastParamStartIndex = i + 1
       for (let j = lastParamStartIndex; ; j++) {
@@ -247,6 +251,7 @@ Router.prototype._on = function _on (method, path, opts, handler, store) {
           const paramName = pattern.slice(lastParamStartIndex, j)
           params.push(paramName)
           nodeParamCount++
+          regexGroupIndexes.push(nextGroupIndex)
 
           isRegexNode = isRegexNode || isRegexParam || isStaticPart
 
@@ -258,12 +263,15 @@ Router.prototype._on = function _on (method, path, opts, handler, store) {
               validateRegex(this, regexString, true)
             }
 
-            regexps.push(trimRegExpStartAndEnd(regexString))
+            const paramRegex = trimRegExpStartAndEnd(regexString)
+            regexps.push(paramRegex)
+            nextGroupIndex += countCaptureGroups(paramRegex)
 
             j = endOfRegexIndex + 1
             isParamSafe = true
           } else {
             regexps.push(isParamSafe ? '(.*?)' : `(${backtrack}|(?:(?!${backtrack}).)*)`)
+            nextGroupIndex++
             isParamSafe = false
           }
 
@@ -297,7 +305,7 @@ Router.prototype._on = function _on (method, path, opts, handler, store) {
             i += nodePattern.length
 
             const regex = isRegexNode ? new RegExp('^' + regexps.join('') + '$') : null
-            currentNode = currentNode.createParametricChild(regex, staticPart || null, nodePath, nodeParamCount, nodeStaticLength)
+            currentNode = currentNode.createParametricChild(regex, staticPart || null, nodePath, nodeParamCount, nodeStaticLength, regexGroupIndexes)
             parentNodePathIndex = i + 1
             break
           }
@@ -746,8 +754,9 @@ Router.prototype.find = function find (method, path, derivedConstraints) {
         } else if ((regexMatches = currentNode.regex.exec(param)) === null) {
           matched = false
         } else {
-          for (let i = 1; i < regexMatches.length; i++) {
-            const matchedParam = regexMatches[i] ?? ''
+          const groupIndexes = currentNode.regexGroupIndexes
+          for (let i = 0; i < groupIndexes.length; i++) {
+            const matchedParam = regexMatches[groupIndexes[i]] ?? ''
             if (matchedParam.length > maxParamLength) {
               maxParamLengthExceeded = true
               matched = false
@@ -772,8 +781,9 @@ Router.prototype.find = function find (method, path, derivedConstraints) {
           }
           paramsCount++
         } else {
-          for (let i = 1; i < regexMatches.length; i++) {
-            const value = regexMatches[i] ?? ''
+          const groupIndexes = currentNode.regexGroupIndexes
+          for (let i = 0; i < groupIndexes.length; i++) {
+            const value = regexMatches[groupIndexes[i]] ?? ''
             if (paramsCount === 0) param0 = value
             else if (paramsCount === 1) param1 = value
             else if (paramsCount === 2) param2 = value
@@ -1104,6 +1114,10 @@ function trimRegExpStartAndEnd (regexString) {
   }
 
   return regexString
+}
+
+function countCaptureGroups (source) {
+  return new RegExp(source + '|').exec('').length - 1
 }
 
 function getClosingParenthensePosition (path, idx) {

@@ -280,3 +280,31 @@ test('lookup matches empty regex captures', t => {
     end: () => {}
   })
 })
+
+test('capture groups inside a parameter regex do not shift the other parameters', t => {
+  const cases = [
+    ['/users/:user(^(\\d+)$)/orders/:order', '/users/7/orders/42', { user: '7', order: '42' }],
+    ['/langs/:lang(^(en|fr)$)/*', '/langs/en/a/b', { lang: 'en', '*': 'a/b' }],
+    ['/named/:lang(^(?<code>en|fr)$)/:slug', '/named/en/hello', { lang: 'en', slug: 'hello' }],
+    ['/unmatched/:id(^(?:(a)|(b))$)/:slug', '/unmatched/b/hello', { id: 'b', slug: 'hello' }],
+    ['/multi/:a(^(x|y)$)-:b-:c(^((\\d)\\d)$)/:d', '/multi/x-z-12/end', { a: 'x', b: 'z', c: '12', d: 'end' }]
+  ]
+  t.plan(cases.length * 4)
+
+  for (const compiled of [false, true]) {
+    const findMyWay = FindMyWay({
+      defaultRoute: (req) => {
+        t.assert.fail(`route not matched: ${req.url}`)
+      }
+    })
+    if (compiled) findMyWay.compile()
+
+    for (const [path, url, expected] of cases) {
+      findMyWay.on('GET', path, (req, res, params) => {
+        t.assert.deepEqual({ ...params }, expected)
+      })
+      t.assert.deepEqual({ ...findMyWay.find('GET', url).params }, expected)
+      findMyWay.lookup({ method: 'GET', url, headers: {} }, null)
+    }
+  }
+})
