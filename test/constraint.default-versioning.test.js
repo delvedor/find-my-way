@@ -287,3 +287,105 @@ test('Unversioned routes aren\'t triggered when unknown versions are requested',
     headers: { 'accept-version': '2.x' }
   }, null)
 })
+
+test('Wildcard versions keep the highest version when lower minor is registered later', t => {
+  t.plan(9)
+
+  const findMyWay = FindMyWay()
+  const h120 = () => '1.2.0'
+  const h110 = () => '1.1.0'
+
+  findMyWay.on('GET', '/', { constraints: { version: '1.2.0' } }, h120)
+  findMyWay.on('GET', '/', { constraints: { version: '1.1.0' } }, h110)
+
+  t.assert.equal(findMyWay.find('GET', '/', { version: '*' }).handler, h120)
+  t.assert.equal(findMyWay.find('GET', '/', { version: 'x' }).handler, h120)
+  t.assert.equal(findMyWay.find('GET', '/', { version: 'x.x' }).handler, h120)
+  t.assert.equal(findMyWay.find('GET', '/', { version: 'x.x.x' }).handler, h120)
+  t.assert.equal(findMyWay.find('GET', '/', { version: '1.x' }).handler, h120)
+  t.assert.equal(findMyWay.find('GET', '/', { version: '1.x.x' }).handler, h120)
+  t.assert.equal(findMyWay.find('GET', '/', { version: '1.2.x' }).handler, h120)
+  t.assert.equal(findMyWay.find('GET', '/', { version: '1.1.x' }).handler, h110)
+  t.assert.equal(findMyWay.find('GET', '/', { version: '1.1.0' }).handler, h110)
+})
+
+test('Wildcard versions keep the highest version when lower patch is registered later', t => {
+  t.plan(8)
+
+  const findMyWay = FindMyWay()
+  const h125 = () => '1.2.5'
+  const h121 = () => '1.2.1'
+
+  findMyWay.on('GET', '/', { constraints: { version: '1.2.5' } }, h125)
+  findMyWay.on('GET', '/', { constraints: { version: '1.2.1' } }, h121)
+
+  t.assert.equal(findMyWay.find('GET', '/', { version: '*' }).handler, h125)
+  t.assert.equal(findMyWay.find('GET', '/', { version: 'x' }).handler, h125)
+  t.assert.equal(findMyWay.find('GET', '/', { version: 'x.x' }).handler, h125)
+  t.assert.equal(findMyWay.find('GET', '/', { version: 'x.x.x' }).handler, h125)
+  t.assert.equal(findMyWay.find('GET', '/', { version: '1.x' }).handler, h125)
+  t.assert.equal(findMyWay.find('GET', '/', { version: '1.x.x' }).handler, h125)
+  t.assert.equal(findMyWay.find('GET', '/', { version: '1.2.x' }).handler, h125)
+  t.assert.equal(findMyWay.find('GET', '/', { version: '1.2.1' }).handler, h121)
+})
+
+test('Patch update on an older minor does not overwrite higher minor or global wildcards', t => {
+  t.plan(5)
+
+  const findMyWay = FindMyWay()
+  const h200 = () => '2.0.0'
+  const h210 = () => '2.1.0'
+  const h205 = () => '2.0.5'
+
+  findMyWay.on('GET', '/', { constraints: { version: '2.0.0' } }, h200)
+  findMyWay.on('GET', '/', { constraints: { version: '2.1.0' } }, h210)
+  findMyWay.on('GET', '/', { constraints: { version: '2.0.5' } }, h205)
+
+  t.assert.equal(findMyWay.find('GET', '/', { version: '*' }).handler, h210)
+  t.assert.equal(findMyWay.find('GET', '/', { version: '2.x' }).handler, h210)
+  t.assert.equal(findMyWay.find('GET', '/', { version: '2.x.x' }).handler, h210)
+  t.assert.equal(findMyWay.find('GET', '/', { version: '2.0.x' }).handler, h205)
+  t.assert.equal(findMyWay.find('GET', '/', { version: '2.0.0' }).handler, h200)
+})
+
+test('Wildcard versions handle major 0 versions regardless of registration order', t => {
+  t.plan(7)
+
+  const single = FindMyWay()
+  const h000 = () => '0.0.0'
+  single.on('GET', '/', { constraints: { version: '0.0.0' } }, h000)
+
+  t.assert.equal(single.find('GET', '/', { version: '*' }).handler, h000)
+  t.assert.equal(single.find('GET', '/', { version: '0.x' }).handler, h000)
+  t.assert.equal(single.find('GET', '/', { version: '0.0.x' }).handler, h000)
+
+  const multi = FindMyWay()
+  const h020 = () => '0.2.0'
+  const h010 = () => '0.1.0'
+  multi.on('GET', '/', { constraints: { version: '0.2.0' } }, h020)
+  multi.on('GET', '/', { constraints: { version: '0.1.0' } }, h010)
+
+  t.assert.equal(multi.find('GET', '/', { version: '*' }).handler, h020)
+  t.assert.equal(multi.find('GET', '/', { version: '0.x' }).handler, h020)
+  t.assert.equal(multi.find('GET', '/', { version: '0.x.x' }).handler, h020)
+  t.assert.equal(multi.find('GET', '/', { version: '0.1.x' }).handler, h010)
+})
+
+test('Wildcard versions preserve all handlers sharing the highest version across other constraints', t => {
+  t.plan(5)
+
+  const findMyWay = FindMyWay()
+  const hA = () => '1.2.5-a'
+  const hB = () => '1.2.5-b'
+  const hC = () => '1.1.0-c'
+
+  findMyWay.on('GET', '/', { constraints: { version: '1.2.5', host: 'a.example.com' } }, hA)
+  findMyWay.on('GET', '/', { constraints: { version: '1.2.5', host: 'b.example.com' } }, hB)
+  findMyWay.on('GET', '/', { constraints: { version: '1.1.0', host: 'c.example.com' } }, hC)
+
+  t.assert.equal(findMyWay.find('GET', '/', { version: '*', host: 'a.example.com' }).handler, hA)
+  t.assert.equal(findMyWay.find('GET', '/', { version: '1.x', host: 'a.example.com' }).handler, hA)
+  t.assert.equal(findMyWay.find('GET', '/', { version: '*', host: 'b.example.com' }).handler, hB)
+  t.assert.equal(findMyWay.find('GET', '/', { version: '1.2.x', host: 'b.example.com' }).handler, hB)
+  t.assert.equal(findMyWay.find('GET', '/', { version: '1.1.x', host: 'c.example.com' }).handler, hC)
+})
