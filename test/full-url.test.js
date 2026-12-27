@@ -142,6 +142,31 @@ test('invalid HTTP absolute-form targets use the bad URL handler', t => {
   }
 })
 
+test('absolute-form targets with backslashes use the bad URL handler', t => {
+  const badUrls = []
+  const findMyWay = FindMyWay({
+    onBadUrl: url => {
+      badUrls.push(url)
+    }
+  })
+
+  const adminHandler = () => {}
+  findMyWay.on('GET', '/admin', adminHandler)
+  findMyWay.on('GET', '/', () => {})
+
+  const urls = [
+    'http://victim\\anything/admin',
+    'http://victim\\admin',
+    'http://victim/anything\\admin'
+  ]
+  for (const url of urls) {
+    const match = findMyWay.find('GET', url)
+    t.assert.notEqual(match.handler, adminHandler, url)
+    findMyWay.callHandler(match, null, null)
+  }
+  t.assert.deepEqual(badUrls, urls)
+})
+
 for (const compile of [false, true]) {
   test(`a path that does not start with a slash is not matched as one (compile: ${compile})`, t => {
     const badUrls = []
