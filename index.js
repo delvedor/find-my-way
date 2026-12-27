@@ -1041,6 +1041,13 @@ function getPathFromAbsoluteUrl (url) {
   const authorityStart = schemeEnd + 3
   let authorityEnd = url.length
 
+  // WHATWG URL treats backslashes as slashes for special schemes, so the
+  // literal path scan below can disagree with parsed.pathname. Reject them
+  // instead of routing an absolute-form target to a different path.
+  if (url.indexOf('\\', authorityStart) !== -1) {
+    return null
+  }
+
   const pathStart = url.indexOf('/', authorityStart)
   if (pathStart !== -1) {
     authorityEnd = pathStart
