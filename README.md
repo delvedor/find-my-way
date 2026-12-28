@@ -163,7 +163,7 @@ const router = require('find-my-way')({
 })
 
 router.on('GET', '/', (req, res, params, store, searchParams) => {
-  assert.equal(searchParams, { foo: 'bar', baz: 'faz' })
+  assert.deepEqual(searchParams, { foo: 'bar', baz: 'faz' })
 })
 
 router.lookup({ method: 'GET', url: '/?foo=bar&baz=faz' }, null)
@@ -181,7 +181,7 @@ You can assign a `buildPrettyMeta` function to sanitize a route's `store` object
 
 ```js
 
-const privateKey = new Symbol('private key')
+const privateKey = Symbol('private key')
 const store = { token: '12345', [privateKey]: 'private value' }
 
 const router = require('find-my-way')({
@@ -189,7 +189,7 @@ const router = require('find-my-way')({
     const cleanMeta = Object.assign({}, route.store)
 
     // remove private properties
-    Object.keys(cleanMeta).forEach(k => {
+    Reflect.ownKeys(cleanMeta).forEach(k => {
       if (typeof k === 'symbol') delete cleanMeta[k]
     })
 
@@ -200,9 +200,9 @@ const router = require('find-my-way')({
 store[privateKey] = 'private value'
 router.on('GET', '/hello_world', (req, res) => {}, store)
 
-router.prettyPrint()
+router.prettyPrint({ includeMeta: true })
 
-//└── / (-)
+//└── /
 //    └── hello_world (GET)
 //        • (token) "12345"
 
@@ -248,7 +248,7 @@ router.on('GET', '/example', (req, res, params, store, searchParams) => {
 Last argument, `store` is used to pass an object that you can access later inside the handler function. If needed, `store` can be updated.
 ```js
 router.on('GET', '/example', (req, res, params, store) => {
-  assert.equal(store, { message: 'hello world' })
+  assert.deepEqual(store, { message: 'hello world' })
 }, { message: 'hello world' })
 ```
 
@@ -297,35 +297,35 @@ To register a **parametric** path, use the *colon* before the parameter name. Fo
 
 ```js
 // parametric
-router.on('GET', '/example/:userId', (req, res, params) => {}))
-router.on('GET', '/example/:userId/:secretToken', (req, res, params) => {}))
+router.on('GET', '/example/:userId', (req, res, params) => {})
+router.on('GET', '/example/:userId/:secretToken', (req, res, params) => {})
 
 // wildcard
-router.on('GET', '/example/*', (req, res, params) => {}))
+router.on('GET', '/example/*', (req, res, params) => {})
 ```
 
 Regular expression routes are supported as well, but pay attention, RegExp are very expensive in term of performance!<br>
 If you want to declare a regular expression route, you must put the regular expression inside round parenthesis after the parameter name.
 ```js
 // parametric with regexp
-router.on('GET', '/example/:file(^\\d+).png', () => {}))
+router.on('GET', '/example/:file(^\\d+).png', () => {})
 ```
 
 It's possible to define more than one parameter within the same couple of slash ("/"). Such as:
 ```js
-router.on('GET', '/example/near/:lat-:lng/radius/:r', (req, res, params) => {}))
+router.on('GET', '/example/near/:lat-:lng/radius/:r', (req, res, params) => {})
 ```
 *Remember in this case to use the dash ("-") as parameters separator.*
 
 Finally it's possible to have multiple parameters with RegExp.
 ```js
-router.on('GET', '/example/at/:hour(^\\d{2})h:minute(^\\d{2})m', (req, res, params) => {}))
+router.on('GET', '/example/at/:hour(^\\d{2})h:minute(^\\d{2})m', (req, res, params) => {})
 ```
 In this case as parameter separator it's possible to use whatever character is not matched by the regular expression.
 
 The last parameter can be made optional if you add a question mark ("?") at the end of the parameters name.
 ```js
-router.on('GET', '/example/posts/:id?', (req, res, params) => {}))
+router.on('GET', '/example/posts/:id?', (req, res, params) => {})
 ```
 In this case you can request `/example/posts` as well as `/example/posts/1`. The optional param will be undefined if not specified.
 
@@ -386,9 +386,9 @@ If no constraint argument is passed, all routes with identical path and method a
 a route has constraints or not.
 
 ```js
-router.on('GET', '/example', { constraints: { host: 'fastify.io' } })
-router.on('GET', '/example', { constraints: { version: '1.x' } })
-router.on('GET', '/example')
+router.on('GET', '/example', { constraints: { host: 'fastify.io' } }, handler)
+router.on('GET', '/example', { constraints: { version: '1.x' } }, handler)
+router.on('GET', '/example', handler)
 
 // Deregisters all 3 routes registered above
 router.off('GET', '/example')
@@ -399,9 +399,9 @@ router.off('GET', '/example')
 If a constraint object is specified, only those routes are deleted that have the same constraints as well as the 
 identical path and method. If an empty object is passed, only unconstrained routes will be deleted.
 ```js
-router.on('GET', '/example', { constraints: { host: 'fastify.io' } })
-router.on('GET', '/example', { constraints: { version: '1.x' } })
-router.on('GET', '/example')
+router.on('GET', '/example', { constraints: { host: 'fastify.io' } }, handler)
+router.on('GET', '/example', { constraints: { version: '1.x' } }, handler)
+router.on('GET', '/example', handler)
 
 // Deregisters only the third route without constraints
 router.off('GET', '/example', {})
@@ -416,9 +416,9 @@ Deregister a route for each method specified in the methods array. It comes hand
 routes with the same path but different methods. As explained above, the constraints will be ignored here.
 
 ```js
-router.on('GET', '/example', { constraints: { host: 'fastify.io' } })
-router.on('POST', '/example', { constraints: { version: '1.x' } })
-router.on('PUT', '/example')
+router.on('GET', '/example', { constraints: { host: 'fastify.io' } }, handler)
+router.on('POST', '/example', { constraints: { version: '1.x' } }, handler)
+router.on('PUT', '/example', handler)
 
 // Deregisters all 3 routes registered above
 router.off(['POST', 'GET', 'PUT'], '/example')
@@ -427,11 +427,11 @@ router.off(['POST', 'GET', 'PUT'], '/example')
 ##### off(methods[], path, constraints)
 
 ```js
-router.on('GET', '/example', { constraints: { host: 'fastify.io' } }) // first route
-router.on('POST', '/example', { constraints: { host: 'fastify.io' } }) // second route
-router.on('POST', '/example', { constraints: { host: 'google.de' } }) // third route
-router.on('GET', '/example') // fourth route 
-router.on('POST', '/example') // fifth route 
+router.on('GET', '/example', { constraints: { host: 'fastify.io' } }, handler) // first route
+router.on('POST', '/example', { constraints: { host: 'fastify.io' } }, handler) // second route
+router.on('POST', '/example', { constraints: { host: 'google.de' } }, handler) // third route
+router.on('GET', '/example', handler) // fourth route 
+router.on('POST', '/example', handler) // fifth route 
 
 // Deregisters only first and second route
 router.off(['POST', 'GET'], '/example', { host: 'fastify.io' })
@@ -694,6 +694,8 @@ console.log(findMyWay.routes)
 //   {
 //     method: 'GET',
 //     path: '/test',
+//     pattern: '/test',
+//     params: [],
 //     opts: {},
 //     handler: [Function],
 //     store: undefined
@@ -701,6 +703,8 @@ console.log(findMyWay.routes)
 //   {
 //     method: 'GET',
 //     path: '/test/hello',
+//     pattern: '/test/hello',
+//     params: [],
 //     opts: {},
 //     handler: [Function],
 //     store: undefined
@@ -718,7 +722,7 @@ const findMyWay = FindMyWay({
 findMyWay.on('GET', '/user/:userId(^\\d+)', (req, res, params) => {})
 
 findMyWay.on('GET', '/user/:username(^[a-z]+)', (req, res, params) => {})
-// Method 'GET' already declared for route ':'
+// Method 'GET' already declared for route '/user/:()' with constraints '{}'
 ```
 
 <a name="shorthand-methods"></a>
