@@ -228,3 +228,28 @@ test('parametric case insensitive with multiple routes', t => {
   findMyWay.lookup({ method: 'POST', url: '/fOO/Bar/Static/two/update', headers: {} }, null)
   findMyWay.lookup({ method: 'POST', url: '/Foo/bAR/STATIC/THREE/cAnCeL', headers: {} }, null)
 })
+
+test('case insensitive static part after a parameter', t => {
+  t.plan(3)
+
+  const findMyWay = FindMyWay({
+    caseSensitive: false,
+    defaultRoute: (req, res) => {
+      t.assert.fail('Should not be defaultRoute')
+    }
+  })
+
+  findMyWay.on('GET', '/foo/:name.json', (req, res, params) => {
+    t.assert.equal(params.name, 'bAR')
+  })
+  findMyWay.on('GET', '/files/:id(\\d+).json', (req, res, params) => {
+    t.assert.equal(params.id, '123')
+  })
+  findMyWay.on('GET', '/codes/:code([A-Z]+)', (req, res, params) => {
+    t.assert.fail('The parameter regex should keep its case semantics')
+  })
+
+  findMyWay.lookup({ method: 'GET', url: '/FOO/bAR.JSON', headers: {} }, null)
+  findMyWay.lookup({ method: 'GET', url: '/FILES/123.JSON', headers: {} }, null)
+  t.assert.equal(findMyWay.find('GET', '/codes/abc'), null)
+})
