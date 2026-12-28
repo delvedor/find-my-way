@@ -282,7 +282,7 @@ Router.prototype._on = function _on (method, path, opts, handler, store) {
           if (staticPart) {
             staticPart = staticPart.replaceAll('::', ':')
             staticPart = staticPart.replaceAll('%', '%25')
-            regexps.push(backtrack = escapeRegExp(staticPart))
+            regexps.push(backtrack = escapeRegExp(staticPart, !this.caseSensitive))
             nodeStaticLength += staticPart.length
           }
 
@@ -479,7 +479,7 @@ function findRoutePattern (router, currentNode, pattern) {
           let staticPart = pattern.slice(staticPartStartIndex, j)
           if (staticPart) {
             staticPart = escapeStaticPart(staticPart)
-            regexps.push(backtrack = escapeRegExp(staticPart))
+            regexps.push(backtrack = escapeRegExp(staticPart, !router.caseSensitive))
           }
 
           nodePatternParts += '()' + staticPart
@@ -1015,8 +1015,13 @@ function escapeStaticPart (part) {
   return part
 }
 
-function escapeRegExp (string) {
-  return string.replace(ESCAPE_REGEXP, '\\$&')
+function escapeRegExp (string, caseInsensitive) {
+  const escaped = string.replace(ESCAPE_REGEXP, '\\$&')
+  if (!caseInsensitive) return escaped
+  // Only the static part of a parametric segment is made case-insensitive,
+  // so that a user-supplied parameter regex keeps its own case semantics
+  // and the captured parameter values keep their original case.
+  return escaped.replace(/[a-zA-Z]/g, (char) => `[${char.toLowerCase()}${char.toUpperCase()}]`)
 }
 
 // Called for a path that does not start with `/`. Other than the
