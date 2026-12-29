@@ -386,3 +386,17 @@ test('findRoute normalizes the path like on() when ignoreDuplicateSlashes is tru
   t.assert.equal(findMyWay.findRoute('GET', '/example/:id').handler, handler)
   t.assert.equal(findMyWay.hasRoute('GET', '//example//:id'), true)
 })
+
+test('findRoute and hasRoute find a route registered as a bare wildcard', (t) => {
+  t.plan(4)
+
+  const findMyWay = FindMyWay()
+
+  const handler = () => {}
+  findMyWay.on('GET', '*', handler)
+
+  t.assert.equal(findMyWay.findRoute('GET', '*').handler, handler)
+  t.assert.deepEqual(findMyWay.findRoute('GET', '*').params, ['*'])
+  t.assert.equal(findMyWay.hasRoute('GET', '*'), true)
+  t.assert.equal(findMyWay.hasRoute('GET', '/*'), true)
+})

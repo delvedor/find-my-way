@@ -377,6 +377,8 @@ Router.prototype.findRoute = function findNode (method, path, constraints = EMPT
 
   let pattern = findRoutePattern(this, root, path)
   if (pattern === null) return null
+  // on() registers a bare '*' wildcard under '/*'
+  if (pattern === '*') pattern = '/*'
   if (!this.caseSensitive) pattern = pattern.toLowerCase()
 
   const sameRoutes = routesWithMethodAndPattern(this, method, pattern)
