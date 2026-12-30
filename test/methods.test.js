@@ -240,6 +240,28 @@ test('deregister a route with multiple methods', t => {
   t.assert.ok(!findMyWay.find('POST', '/a'))
 })
 
+test('off rebuilds once for all methods and optional paths, and skips missing routes', t => {
+  const router = FindMyWay({ ignoreDuplicateSlashes: true, ignoreTrailingSlash: true })
+  const constraints = { host: 'example.com' }
+  const methods = ['GET', 'POST']
+  router.on([...methods, 'PUT'], '/items/:id?', () => 'default')
+  router.on(methods, '/items/:id?', { constraints }, () => 'host')
+  const rebuild = t.mock.method(router, '_rebuild')
+
+  router.off(methods, '//items/:id?/', {})
+  t.assert.strictEqual(rebuild.mock.callCount(), 1)
+  for (const path of ['/items', '/items/42']) {
+    for (const method of methods) {
+      t.assert.strictEqual(router.find(method, path), null)
+      t.assert.strictEqual(router.find(method, path, constraints).handler(), 'host')
+    }
+    t.assert.strictEqual(router.find('PUT', path).handler(), 'default')
+  }
+
+  router.off(methods, '/items/:id?', {})
+  t.assert.strictEqual(rebuild.mock.callCount(), 1)
+})
+
 test('reset a router', t => {
   t.plan(2)
   const findMyWay = FindMyWay()

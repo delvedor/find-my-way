@@ -53,8 +53,22 @@ test('sanitizeUrlPath decodes a literal percent encoded as %25 exactly once', t 
   t.assert.equal(FindMyWay.sanitizeUrlPath('/a%25%20b'), '/a% b')
 })
 
+test('encoded percents survive path matching and decode once in params, not the raw query', t => {
+  const router = FindMyWay({ useSemicolonDelimiter: true, querystringParser: query => query })
+  router.on('GET', '/100%/:value', () => {})
+
+  const reserved = router.find('GET', '/100%25/a%252Fb%2Fc?x=%25')
+  t.assert.equal(reserved.params.value, 'a%2Fb/c')
+  t.assert.equal(reserved.searchParams, 'x=%25')
+
+  const mixed = router.find('GET', '/100%25/%C3%A9%20%25%2520;x=%25%20')
+  t.assert.equal(mixed.params.value, 'é %%20')
+  t.assert.equal(mixed.searchParams, 'x=%25%20')
+  t.assert.throws(() => FindMyWay.sanitizeUrlPath('/%25%'), URIError)
+})
+
 test('sanitizing a path full of %25 sequences stays linear', t => {
-  t.plan(2)
+  t.plan(3)
 
   // Before the fix every %25 rebuilt the whole string, making the cost O(n^2):
   // a request target of thousands of %25 sequences exhausted CPU before
@@ -62,9 +76,11 @@ test('sanitizing a path full of %25 sequences stays linear', t => {
   const url = '/' + '%25'.repeat(50000)
   const start = process.hrtime.bigint()
   const decoded = FindMyWay.sanitizeUrlPath(url)
+  const mixed = FindMyWay.sanitizeUrlPath(url + '%20')
   const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6
 
   t.assert.ok(decoded.length === 50001 && decoded.startsWith('/%'))
+  t.assert.equal(mixed, decoded + ' ')
   // The quadratic implementation took ~4s for this input; the fixed one takes
   // a few ms. The generous bound catches a regression without being flaky.
   t.assert.ok(elapsedMs < 1000, `sanitize took ${elapsedMs.toFixed(1)}ms`)

@@ -262,6 +262,24 @@ test('Custom constraint strategies can set mustMatchWhenDerived flag to false wh
   findMyWay.lookup({ method: 'GET', url: '/', headers: { 'user-agent': 'node' } }, null)
 })
 
+test('unconstrained leaves use their own handlers and pick up new must-match strategies', t => {
+  const router = FindMyWay()
+  router.on('GET', '/a', alpha)
+  router.on('GET', '/b', beta)
+  const derived = { requestedBy: 'curl' }
+  t.assert.strictEqual(router.find('GET', '/a', derived).handler, alpha)
+  t.assert.strictEqual(router.find('GET', '/b', derived).handler, beta)
+
+  router.addConstraintStrategy({ ...customHeaderConstraint, mustMatchWhenDerived: true })
+  t.assert.strictEqual(router.find('GET', '/a', derived), null)
+  t.assert.strictEqual(router.find('GET', '/b', derived), null)
+
+  router.on('GET', '/a', { constraints: derived }, gamma)
+  t.assert.strictEqual(router.find('GET', '/a', derived).handler, gamma)
+  t.assert.strictEqual(router.find('GET', '/b', derived), null)
+  t.assert.strictEqual(router.find('GET', '/b', {}).handler, beta)
+})
+
 test('Has constraint strategy method test', t => {
   t.plan(2)
 

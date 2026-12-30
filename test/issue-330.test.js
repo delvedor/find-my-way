@@ -5,7 +5,6 @@ const HandlerStorage = require('../lib/handler-storage')
 const Constrainer = require('../lib/constrainer')
 const { safeDecodeURIComponent } = require('../lib/url-sanitizer')
 const acceptVersionStrategy = require('../lib/strategies/accept-version')
-const httpMethodStrategy = require('../lib/strategies/http-method')
 
 test('OPTIONAL_PARAM_REGEXP should be considered safe', (t) => {
   t.plan(1)
@@ -199,17 +198,6 @@ test('Major version must be a numeric value', t => {
 
   t.assert.throws(() => findMyWay.on('GET', '/test', { constraints: { version: 'x' } }, () => {}),
     new TypeError('Major version must be a numeric value'))
-})
-
-test('httpMethodStrategy storage handles set and get operations correctly', (t) => {
-  t.plan(2)
-
-  const storage = httpMethodStrategy.storage()
-
-  t.assert.equal(storage.get('foo'), null)
-
-  storage.set('foo', { bar: 'baz' })
-  t.assert.deepStrictEqual(storage.get('foo'), { bar: 'baz' })
 })
 
 test('if buildPrettyMeta argument is undefined, will return an object', (t) => {

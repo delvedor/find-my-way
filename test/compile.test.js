@@ -164,6 +164,25 @@ test('compiled lookup is rebuilt when routes change', t => {
   t.assert.strictEqual(router.find('GET', '/anything/at/all').params['*'], '/anything/at/all')
 })
 
+test('adding a route only invalidates the compiled tree for its method', t => {
+  const router = FindMyWay()
+  router.on(['GET', 'POST', 'PUT'], '/a', () => 'a')
+  router.compile()
+  const get = router._compiledGET
+  const put = router._compiledTrees.PUT
+
+  router.on('POST', '/b', () => 'post b')
+  t.assert.strictEqual(router.find('POST', '/b').handler(), 'post b')
+  t.assert.strictEqual(router._compiledGET, get)
+  t.assert.strictEqual(router._compiledTrees.PUT, put)
+
+  const post = router._compiledTrees.POST
+  router.on('GET', '/b', () => 'get b')
+  t.assert.strictEqual(router.find('GET', '/b').handler(), 'get b')
+  t.assert.strictEqual(router._compiledTrees.POST, post)
+  t.assert.strictEqual(router._compiledTrees.PUT, put)
+})
+
 test('lookup uses the compiled matcher', t => {
   t.plan(3)
   const router = FindMyWay({ defaultRoute: (req, res) => { res.statusCode = 404 } })
@@ -190,6 +209,27 @@ test('large route tables are split into several generated functions', t => {
   t.assert.ok(source.includes('function subtree_'), 'the tree was split into subtree functions')
   const longest = Math.max(...source.split(/^function |^return function /m).map(fn => fn.split('\n').length))
   t.assert.ok(longest < 1000, `the longest generated function has ${longest} lines`)
+})
+
+test('split subtrees after a parameter preserve offsets and retry encoded paths', t => {
+  const router = FindMyWay()
+  for (let i = 0; i < 80; i++) {
+    router.on('GET', `/:org/projects/p${i}/items/:id`, (req, res, params, store, query) => {
+      return [i, params.org, params.id, query.page]
+    })
+  }
+  router.compile()
+  for (const fn of [router._compiledGET.find, router._compiledGET.lookup]) {
+    t.assert.ok(fn.source.includes('function subtree_'))
+    t.assert.ok(!fn.source.includes('\u0001'))
+  }
+  for (const id of ['42', 'a%2Fb']) {
+    const req = { method: 'GET', url: `/team/projects/p57/items/${id}?page=3` }
+    const expected = [57, 'team', decodeURIComponent(id), '3']
+    const match = router.find(req.method, req.url)
+    t.assert.deepStrictEqual(router.callHandler(match, req, {}), expected)
+    t.assert.deepStrictEqual(router.lookup(req, {}), expected)
+  }
 })
 
 test('regex params with nested capture groups behave like the tree walk', t => {

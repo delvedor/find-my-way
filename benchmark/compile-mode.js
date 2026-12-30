@@ -57,6 +57,8 @@ const benchmarks = [
   { name: 'long parametric', setupURLs: [{ method: 'GET', url: '/:param' }], arguments: [{ method: 'GET', url: '/longParamParamParamParamParamParam' }] },
   { name: 'short parametric (encoded unoptimized)', setupURLs: [{ method: 'GET', url: '/:param' }], arguments: [{ method: 'GET', url: '/param%2B' }] },
   { name: 'short parametric (encoded optimized)', setupURLs: [{ method: 'GET', url: '/:param' }], arguments: [{ method: 'GET', url: '/param%20' }] },
+  { name: 'encoded percent', setupURLs: [{ method: 'GET', url: '/:param' }], arguments: [{ method: 'GET', url: '/100%25' }] },
+  { name: 'encoded percent and space', setupURLs: [{ method: 'GET', url: '/:param' }], arguments: [{ method: 'GET', url: '/50%25%20off' }] },
   { name: 'two short params', setupURLs: [{ method: 'GET', url: '/:param1/:param2' }], arguments: [{ method: 'GET', url: '/param1/param2' }] },
   { name: 'multi-parametric two short params', setupURLs: [{ method: 'GET', url: '/:param1-:param2' }], arguments: [{ method: 'GET', url: '/param1-param2' }] },
   { name: 'multi-parametric two regex params', setupURLs: [{ method: 'GET', url: '/:param1([a-z]*)1:param2([a-z]*)2' }], arguments: [{ method: 'GET', url: '/param1param2' }] },
@@ -78,6 +80,16 @@ const benchmarks = [
   { name: 'api: GET long wildcard', setupURLs: apiRoutes(), arguments: [{ method: 'GET', url: '/static/js/vendor/some-library/dist/library.min.js' }] },
   { name: 'api: encoded param (slow path)', setupURLs: apiRoutes(), arguments: [{ method: 'GET', url: '/api/v1/users/john%20doe' }] },
   { name: 'api: 404', setupURLs: apiRoutes(), arguments: [{ method: 'GET', url: '/api/v2/nothing/here' }] },
+  {
+    name: 'backtracking: nested wildcard fallback',
+    setupURLs: ['/a/static/b/c', '/a/:id/sub/static', '/a/:id/sub/:second/files', '/a/:id/sub/*', '/a/*'].map(url => ({ method: 'GET', url })),
+    arguments: [{ method: 'GET', url: '/a/static/sub/static/img' }, { method: 'GET', url: '/a/nonstatic/sub/xyz/abc' }]
+  },
+  {
+    name: 'backtracking: five suffix misses',
+    setupURLs: ['.txt', '.jpg', '.png', '.json', '.html', ''].map(suffix => ({ method: 'GET', url: `/assets/:v${suffix}` })),
+    arguments: ['index.css', 'app.js', 'readme.md', 'logo.svg'].map(file => ({ method: 'GET', url: `/assets/${file}` }))
+  },
   {
     name: 'api: mixed 8 urls',
     setupURLs: apiRoutes(),

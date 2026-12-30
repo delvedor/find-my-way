@@ -36,6 +36,7 @@ declare namespace Router {
     | 'PROPPATCH'
     | 'PURGE'
     | 'PUT'
+    | 'QUERY'
     | 'REBIND'
     | 'REPORT'
     | 'SEARCH'
@@ -240,6 +241,7 @@ declare namespace Router {
     proppatch: ShortHandRoute<V>;
     purge: ShortHandRoute<V>;
     put: ShortHandRoute<V>;
+    query: ShortHandRoute<V>;
     rebind: ShortHandRoute<V>;
     report: ShortHandRoute<V>;
     search: ShortHandRoute<V>;
