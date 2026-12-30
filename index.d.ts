@@ -110,6 +110,8 @@ declare namespace Router {
       res: Res<V>
     ): void;
 
+    buildPrettyMeta?(this: Instance<V>, route: Route<V>): object;
+
     constraints? : {
       [key: string]: ConstraintStrategy<V>
     }
@@ -139,7 +141,16 @@ declare namespace Router {
     params: string[];
   }
 
+  interface Route<V extends HTTPVersion> extends FindRouteResult<V> {
+    method: HTTPMethod;
+    path: string;
+    pattern: string;
+    opts: RouteOptions;
+  }
+
   interface Instance<V extends HTTPVersion> {
+    readonly routes: readonly Route<V>[];
+
     on(
       method: HTTPMethod | HTTPMethod[],
       path: string,
