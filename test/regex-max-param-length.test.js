@@ -12,6 +12,7 @@ function routers (opts, register) {
   const compiling = FindMyWay(opts)
   register(compiling)
   compiling.compile()
+  compiling.find('GET', '/') // generate the find() matcher, which inspects the regexes, before spying on them
 
   return [['walking', walking], ['compiled', compiling]]
 }

@@ -183,6 +183,46 @@ test('adding a route only invalidates the compiled tree for its method', t => {
   t.assert.strictEqual(router._compiledTrees.PUT, put)
 })
 
+test('the find matcher is generated on its first use', t => {
+  t.plan(6)
+  const router = FindMyWay()
+  router.on('GET', '/users/:id', () => 'user')
+  router.compile()
+  t.assert.strictEqual(typeof router._compiledGET.lookup.source, 'string')
+  t.assert.strictEqual(router._compiledGET.find.source, undefined)
+
+  t.assert.deepStrictEqual({ ...router.find('GET', '/users/42').params }, { id: '42' })
+  const find = router._compiledGET.find
+  t.assert.strictEqual(typeof find.source, 'string')
+
+  t.assert.strictEqual(router.find('GET', '/nope'), null)
+  t.assert.strictEqual(router._compiledGET.find, find)
+})
+
+test('the find matcher is generated upfront when async constraints are in use', t => {
+  t.plan(3)
+  const router = FindMyWay({
+    constraints: {
+      secret: {
+        name: 'secret',
+        storage: () => {
+          const handlers = new Map()
+          return { get: key => handlers.get(key) ?? null, set: (key, value) => { handlers.set(key, value) } }
+        },
+        deriveConstraint: (req, ctx, done) => { done(null, req.headers.secret) }
+      }
+    }
+  })
+  router.on('GET', '/', { constraints: { secret: 'a' } }, () => 'handler')
+  router.compile()
+  t.assert.strictEqual(typeof router._compiledGET.find.source, 'string')
+
+  router.lookup({ method: 'GET', url: '/', headers: { secret: 'a' } }, null, (err, result) => {
+    t.assert.strictEqual(err, null)
+    t.assert.strictEqual(result, 'handler')
+  })
+})
+
 test('lookup uses the compiled matcher', t => {
   t.plan(3)
   const router = FindMyWay({ defaultRoute: (req, res) => { res.statusCode = 404 } })
@@ -219,6 +259,7 @@ test('split subtrees after a parameter preserve offsets and retry encoded paths'
     })
   }
   router.compile()
+  router.find('GET', '/') // the find() matcher is generated on its first use
   for (const fn of [router._compiledGET.find, router._compiledGET.lookup]) {
     t.assert.ok(fn.source.includes('function subtree_'))
     t.assert.ok(!fn.source.includes('\u0001'))
@@ -318,6 +359,7 @@ test('onMaxParamLength is reported from a split subtree function', t => {
     router.on('GET', `/api/res${i}/:id`, () => 'ok')
   }
   router.compile()
+  router.find('GET', '/') // the find() matcher is generated on its first use
   t.assert.ok(router._compiledGET.find.source.includes('function subtree_'))
   const url = `/api/res150/${'x'.repeat(101)}`
   t.assert.strictEqual(router.find('GET', url).handler(), `too long: ${url}`)
