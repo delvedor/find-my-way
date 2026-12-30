@@ -289,3 +289,59 @@ test('Has constraint strategy method test', t => {
   findMyWay.addConstraintStrategy(customHeaderConstraint)
   t.assert.deepEqual(findMyWay.hasConstraintStrategy(customHeaderConstraint.name), true)
 })
+
+test('Custom constraint strategies support non-identifier names', t => {
+  t.plan(7)
+
+  const hyphenStrategy = {
+    ...customHeaderConstraint,
+    name: 'x-tenant',
+    deriveConstraint: (req) => req.headers['x-tenant']
+  }
+
+  const mustMatchStrategy = {
+    ...customHeaderConstraint,
+    name: 'api.version',
+    mustMatchWhenDerived: true,
+    deriveConstraint: (req) => req.headers['api.version']
+  }
+
+  const quotedStrategy = {
+    ...customHeaderConstraint,
+    name: '1-custom:"key"',
+    deriveConstraint: (req) => req.headers['1-custom:"key"']
+  }
+
+  const findMyWay = FindMyWay({
+    constraints: {
+      'x-tenant': hyphenStrategy,
+      'api.version': mustMatchStrategy,
+      '1-custom:"key"': quotedStrategy
+    }
+  })
+
+  findMyWay.on('GET', '/tenant', { constraints: { 'x-tenant': 'acme' } }, alpha)
+  findMyWay.on('GET', '/tenant', { constraints: { 'x-tenant': 'globex' } }, beta)
+  findMyWay.on('GET', '/open', gamma)
+  findMyWay.on('GET', '/quoted', { constraints: { '1-custom:"key"': 'ok' } }, delta)
+
+  t.assert.equal(findMyWay.find('GET', '/tenant', { 'x-tenant': 'acme' }).handler, alpha)
+  t.assert.equal(findMyWay.find('GET', '/tenant', { 'x-tenant': 'globex' }).handler, beta)
+  t.assert.equal(findMyWay.find('GET', '/open', { 'api.version': '1.0' }), null)
+  t.assert.equal(findMyWay.find('GET', '/open', {}).handler, gamma)
+  t.assert.equal(findMyWay.find('GET', '/quoted', { '1-custom:"key"': 'ok' }).handler, delta)
+
+  let matched = false
+  findMyWay.on('GET', '/lookup', { constraints: { 'x-tenant': 'acme' } }, () => { matched = true })
+  findMyWay.lookup({ method: 'GET', url: '/lookup', headers: { 'x-tenant': 'acme' } }, null)
+  t.assert.equal(matched, true)
+
+  let blockedByMustMatch = false
+  const mustMatchRouter = FindMyWay({
+    constraints: { 'api.version': mustMatchStrategy },
+    defaultRoute () { blockedByMustMatch = true }
+  })
+  mustMatchRouter.on('GET', '/open', () => t.assert.fail('must not match unconstrained route'))
+  mustMatchRouter.lookup({ method: 'GET', url: '/open', headers: { 'api.version': '1.0' } }, null)
+  t.assert.equal(blockedByMustMatch, true)
+})
