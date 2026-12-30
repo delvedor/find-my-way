@@ -32,6 +32,16 @@ expect(Router.trimLastSlash('/hello/')).type.toBe<string>();
     defaultRoute(http1Req, http1Res) {},
     onBadUrl(path, http1Req, http1Res) {},
     onMaxParamLength(path, http1Req, http1Res) {},
+    buildPrettyMeta(route) {
+      expect(this).type.toBe<Router.Instance<Router.HTTPVersion.V1>>();
+      expect(route.method).type.toBe<Router.HTTPMethod>();
+      expect(route.path).type.toBe<string>();
+      expect(route.pattern).type.toBe<string>();
+      expect(route.params).type.toBe<string[]>();
+      expect(route.opts).type.toBe<Router.RouteOptions>();
+      expect(route.handler).type.toBe<Router.Handler<Router.HTTPVersion.V1>>();
+      return { label: route.store?.label };
+    },
     constraints: {
       foo: {
         name: 'foo',
@@ -56,6 +66,10 @@ expect(Router.trimLastSlash('/hello/')).type.toBe<string>();
     }
   });
   expect(router).type.toBe<Router.Instance<Router.HTTPVersion.V1>>();
+  expect(router.routes).type.toBe<
+    readonly Router.Route<Router.HTTPVersion.V1>[]
+  >();
+  expect(Router({ buildPrettyMeta: () => 'invalid' })).type.toRaiseError();
 
   expect(router.on('GET', '/', () => {})).type.toBe<void>();
   expect(router.on(['GET', 'POST'], '/', () => {})).type.toBe<void>();
@@ -150,9 +164,16 @@ expect(Router.trimLastSlash('/hello/')).type.toBe<string>();
     querystringParser: (queryString) => {},
     defaultRoute(http1Req, http1Res) {},
     onBadUrl(path, http1Req, http1Res) {},
+    buildPrettyMeta(route) {
+      expect(route.handler).type.toBe<Router.Handler<Router.HTTPVersion.V2>>();
+      return { path: route.path };
+    },
     constraints
   });
   expect(router).type.toBe<Router.Instance<Router.HTTPVersion.V2>>();
+  expect(router.routes).type.toBe<
+    readonly Router.Route<Router.HTTPVersion.V2>[]
+  >();
 
   expect(router.on('GET', '/', () => {})).type.toBe<void>();
   expect(router.on(['GET', 'POST'], '/', () => {})).type.toBe<void>();
