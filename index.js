@@ -281,7 +281,6 @@ Router.prototype._on = function _on (method, path, opts, handler, store) {
           let staticPart = pattern.slice(staticPartStartIndex, j)
           if (staticPart) {
             staticPart = staticPart.replaceAll('::', ':')
-            staticPart = staticPart.replaceAll('%', '%25')
             regexps.push(backtrack = escapeRegExp(staticPart))
             nodeStaticLength += staticPart.length
           }
@@ -478,7 +477,7 @@ function findRoutePattern (router, currentNode, pattern) {
 
           let staticPart = pattern.slice(staticPartStartIndex, j)
           if (staticPart) {
-            staticPart = escapeStaticPart(staticPart)
+            staticPart = staticPart.replaceAll('::', ':')
             regexps.push(backtrack = escapeRegExp(staticPart))
           }
 
