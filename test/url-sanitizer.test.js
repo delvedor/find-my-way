@@ -67,6 +67,43 @@ test('encoded percents survive path matching and decode once in params, not the 
   t.assert.throws(() => FindMyWay.sanitizeUrlPath('/%25%'), URIError)
 })
 
+test('encoded percents match parametric static suffixes once without double-encoding', t => {
+  const router = FindMyWay({ maxParamLength: 5 })
+  const suffixHandler = () => 'suffix'
+  const midHandler = () => 'mid'
+  router.on('GET', '/items/:id-100%', suffixHandler)
+  router.on('GET', '/pair/:a-100%-:b', midHandler)
+
+  const checkAll = () => {
+    const m = router.find('GET', '/items/foo-100%25')
+    t.assert.deepEqual(m?.params, { id: 'foo' })
+    t.assert.equal(m?.handler, suffixHandler)
+
+    // Double-encoded %2525 decodes once to 'foo-100%25', which must not match '-100%'.
+    t.assert.equal(router.find('GET', '/items/foo-100%2525'), null)
+
+    const pair = router.find('GET', '/pair/ab-100%25-cd')
+    t.assert.deepEqual(pair?.params, { a: 'ab', b: 'cd' })
+    t.assert.equal(pair?.handler, midHandler)
+
+    // maxParamLength (5) must apply to decoded param length without %25 length inflation.
+    t.assert.deepEqual(router.find('GET', '/items/12345-100%25')?.params, { id: '12345' })
+    t.assert.equal(router.find('GET', '/items/123456-100%25'), null)
+
+    // Route lookup / removal stays consistent with registration.
+    t.assert.equal(router.hasRoute('GET', '/items/:id-100%'), true)
+    t.assert.equal(router.findRoute('GET', '/items/:id-100%')?.handler, suffixHandler)
+  }
+
+  checkAll()
+  router.compile()
+  checkAll()
+
+  router.off('GET', '/items/:id-100%')
+  t.assert.equal(router.hasRoute('GET', '/items/:id-100%'), false)
+  t.assert.equal(router.find('GET', '/items/foo-100%25'), null)
+})
+
 test('sanitizing a path full of %25 sequences stays linear', t => {
   t.plan(3)
 
